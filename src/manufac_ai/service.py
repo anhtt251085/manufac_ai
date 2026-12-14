@@ -204,8 +204,9 @@ def add_revision(store: Store, user: User, job_id: str, *, data: bytes, filename
     rev_id = _new_id("rev")
     with store.tx() as c:
         job = store.job(user.tenant_id, job_id, c)
-        prev = store.revision(user.tenant_id, job["current_revision"], c)
-        if prev["document_sha256"] == parsed.sha256:
+        prev = (store.revision(user.tenant_id, job["current_revision"], c)
+                if job["current_revision"] else None)
+        if prev is not None and prev["document_sha256"] == parsed.sha256:
             raise WorkflowError("this file is identical to the current revision")
         _insert_revision(store, c, user, job_id, rev_id, revision, filename, data, parsed, prev)
         lc = _lifecycle(job)
@@ -218,7 +219,11 @@ def add_revision(store: Store, user: User, job_id: str, *, data: bytes, filename
                           reason=f"parsed revision {revision}")
         _save_lifecycle(store, c, user, job, lc, expected_version, current_revision=rev_id)
         store.audit(c, user.tenant_id, user.id, "revision.add", f"job:{job_id}",
-                    revision=revision, previous=prev["label"], document=parsed.sha256)
+                    revision=revision, previous=prev["label"] if prev else None,
+                    document=parsed.sha256)
+        from manufac_ai.planning import _invalidate_stale_plans
+
+        _invalidate_stale_plans(store, c, user, job_id)
     return store.job(user.tenant_id, job_id)
 
 

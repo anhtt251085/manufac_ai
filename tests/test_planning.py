@@ -409,3 +409,27 @@ def test_backup_restore_and_job_deletion(env, tmp_path):  # noqa: F811
     res = ops.delete_tenant(store, "acme", reason="offboarding")
     assert res["tenant"] == "acme" and store.verify_audit()
     assert client.get("/api/jobs", headers=h["admin"]).status_code == 401
+
+
+def test_drawing_added_to_geometry_job_invalidates_plan(env):  # noqa: F811
+    from manufac_ai.synthetic import random_plate, render_pdf
+
+    client, h, _ = env
+    approved_cap(client, h, cap_body("pla-02", "fff", FFF_PARAMS, "PLA", bounds=FFF_BOUNDS))
+    job = add_geo(client, h["estimator"], triangles_to_stl(box_triangles(40, 20, 10)),
+                  "a.stl")["job_id"]
+    pid = client.post(f"/api/jobs/{job}/plans", json={"process": "fff"},
+                      headers=h["estimator"]).json()["plans"][0]
+    assert review(client, h["reviewer"], pid).status_code == 200
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        render_pdf(random_plate(11), Path(d) / "d.pdf")
+        pdf = (Path(d) / "d.pdf").read_bytes()
+    ver = client.get(f"/api/jobs/{job}", headers=h["estimator"]).headers["ETag"]
+    r = client.post(f"/api/jobs/{job}/revisions", files={"file": ("d.pdf", pdf)},
+                    data={"revision": "A"}, headers={**h["estimator"], "If-Match": ver})
+    assert r.status_code == 201, r.text
+    pl = client.get(f"/api/plans/{pid}", headers=h["reviewer"]).json()
+    assert pl["state"] == "NEEDS_INPUT" and any("revision" in s for s in pl["stale"])

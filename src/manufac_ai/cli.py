@@ -84,6 +84,58 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_backup(args: argparse.Namespace) -> int:
+    from manufac_ai import ops
+    from manufac_ai.store import Store
+
+    out = ops.backup(Store(Path(args.data)), Path(args.dest))
+    print(f"backed up {out['files']} files to {out['dest']}")
+    return 0
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    from manufac_ai import ops
+
+    out = ops.restore(Path(args.src), Path(args.data))
+    print(f"restored {out['files']} files into {out['root']}; audit chain verified")
+    return 0
+
+
+def cmd_tenant_delete(args: argparse.Namespace) -> int:
+    from manufac_ai import ops
+    from manufac_ai.store import Store
+
+    if args.confirm != args.tenant:
+        print("refusing: pass --confirm with the tenant name to delete its data", file=sys.stderr)
+        return 2
+    out = ops.delete_tenant(Store(Path(args.data)), args.tenant, reason=args.reason)
+    print(f"deleted {out['jobs']} job(s), {out['objects_removed']} object(s); "
+          f"redacted {out['redacted_audit_entries']} audit detail(s); users disabled")
+    return 0
+
+
+def cmd_monitor(args: argparse.Namespace) -> int:
+    import json
+    import time
+
+    from manufac_ai.fff.monitor import MoonrakerReadOnly, detect_anomalies
+
+    m = MoonrakerReadOnly(args.url)
+    samples: list[dict] = []
+    seen = 0
+    for _ in range(args.samples):
+        s = m.sample()
+        s["t"] = time.time()
+        samples.append(s)
+        print(json.dumps(s), flush=True)
+        warns = detect_anomalies(samples)
+        for w in warns[seen:]:
+            print(f"WARNING (no action taken): {w['message']}", file=sys.stderr, flush=True)
+        seen = len(warns)
+        time.sleep(args.interval)
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -139,6 +191,29 @@ def main(argv: list[str] | None = None) -> int:
     av = sub.add_parser("audit-verify", help="check the audit log hash chain")
     av.add_argument("--data", default="data")
     av.set_defaults(func=cmd_audit_verify)
+
+    bk = sub.add_parser("backup", help="consistent backup of the database and objects")
+    bk.add_argument("--data", default="data")
+    bk.add_argument("--dest", required=True)
+    bk.set_defaults(func=cmd_backup)
+
+    rs = sub.add_parser("restore", help="verify a backup and restore it into an empty directory")
+    rs.add_argument("--src", required=True)
+    rs.add_argument("--data", required=True)
+    rs.set_defaults(func=cmd_restore)
+
+    td = sub.add_parser("tenant-delete", help="delete all of a tenant's data (offboarding)")
+    td.add_argument("--data", default="data")
+    td.add_argument("--tenant", required=True)
+    td.add_argument("--confirm", required=True, help="repeat the tenant name")
+    td.add_argument("--reason", required=True)
+    td.set_defaults(func=cmd_tenant_delete)
+
+    mo = sub.add_parser("monitor", help="read-only Moonraker printer monitor (warnings only)")
+    mo.add_argument("--url", required=True)
+    mo.add_argument("--interval", type=float, default=10.0)
+    mo.add_argument("--samples", type=int, default=360)
+    mo.set_defaults(func=cmd_monitor)
 
     sv = sub.add_parser("serve", help="run the web app")
     sv.add_argument("--data", default="data")

@@ -1,0 +1,7 @@
+.git
+docs/private
+data
+out
+**/__pycache__
+.pytest_cache
+.ruff_cache

@@ -1,5 +1,6 @@
 // TLA Core + Inspect web UI. No build step, no dependencies.
 // All drawing text is untrusted: the DOM is built with textContent only, never innerHTML.
+import * as P from "./plans.js";
 
 const RANK = { viewer: 0, estimator: 1, reviewer: 2, admin: 3 };
 const TYPES = ["linear", "diameter", "radius", "angle", "gdt", "note", "material", "finish"];
@@ -94,6 +95,8 @@ window.addEventListener("hashchange", route);
 document.addEventListener("DOMContentLoaded", boot);
 
 async function boot() {
+  P.init({ h, api, act, can, toast, S });
+  document.documentElement.lang = P.getLang();
   if (S.token) {
     try { S.me = await api("/api/me"); } catch { S.me = null; }
   }
@@ -109,10 +112,15 @@ function logout() {
 }
 
 function renderTop() {
-  $("#nav").replaceChildren(...(S.me ? [h("a", { href: "#/" }, "Jobs")] : []));
-  $("#who").replaceChildren(...(S.me ? [
+  $("#nav").replaceChildren(...(S.me ? [h("a", { href: "#/" }, P.t("Jobs")),
+    h("a", { href: "#/capabilities" }, P.t("Capabilities")), h("a", { href: "#/lab" }, P.t("Lab"))] : []));
+  const langSel = h("select", { class: "small", "aria-label": "Language", onchange: (e) => {
+    P.setLang(e.target.value); document.documentElement.lang = e.target.value; renderTop(); route(); } },
+  h("option", { value: "en" }, "EN"), h("option", { value: "vi" }, "VI"));
+  langSel.value = P.getLang();
+  $("#who").replaceChildren(langSel, ...(S.me ? [
     h("span", {}, `${S.me.name} · ${S.me.role} · ${S.me.tenant}`),
-    h("button", { class: "small", onclick: logout }, "Sign out"),
+    h("button", { class: "small", onclick: logout }, P.t("Sign out")),
   ] : []));
 }
 
@@ -121,6 +129,10 @@ function route() {
   if (!S.me) return loginView();
   const m = hash.match(/^#\/jobs\/([\w-]+)/);
   if (m) return loadJob(m[1]);
+  const pm = hash.match(/^#\/plans\/([\w-]+)/);
+  if (pm) return P.planView(pm[1]);
+  if (hash.startsWith("#/capabilities")) return P.capabilitiesView();
+  if (hash.startsWith("#/lab")) return P.labView();
   return jobsView();
 }
 
@@ -162,7 +174,7 @@ async function jobsView() {
     : h("div", { class: "empty" }, "No jobs yet. Upload a vector PDF drawing to start.");
 
   const parts = [h("div", { class: "panel" }, h("h2", {}, "Jobs"), table)];
-  if (can("estimator")) parts.push(newJobForm());
+  if (can("estimator")) parts.push(newJobForm(), P.newGeometryForm());
   $("#app").replaceChildren(h("div", { class: "stack" }, ...parts));
 }
 
@@ -194,7 +206,7 @@ function newJobForm() {
     h("label", {}, "Units", unitsSelect()),
     h("label", {}, "Title (optional)", h("input", { name: "title" }))),
   h("div", {}, h("button", { class: "primary", type: "submit" }, "Upload and parse")),
-  h("p", { class: "muted" }, "Text is read from the PDF itself. Scanned drawings are not supported yet."));
+  h("p", { class: "muted" }, "Text is read from the PDF itself. Scanned pages fall back to OCR, and every OCR value needs review."));
   return form;
 }
 
@@ -204,6 +216,7 @@ async function loadJob(id) {
   if (!job) return;
   S.job = job;
   const revId = job.current_revision;
+  if (!revId) return renderGeometryJob(job);
   const [rev, rows, changes] = await Promise.all([
     api(`/api/revisions/${revId}`), api(`/api/revisions/${revId}/requirements`),
     api(`/api/revisions/${revId}/changes`)]);
@@ -244,7 +257,17 @@ function renderJob() {
     (rev.summary.issues || []).map((i) => h("div", { class: "chip critical" }, i.message)));
 
   $("#app").replaceChildren(h("div", { class: "stack" }, head,
-    h("div", { class: "workspace" }, viewer(), side())));
+    h("div", { class: "workspace" }, viewer(), side()), P.planPanel(job, refresh)));
+}
+
+function renderGeometryJob(job) {
+  S.rev = null;
+  const head = h("div", { class: "panel" },
+    h("div", { class: "row" },
+      h("div", {}, h("h1", {}, job.part_id), h("div", { class: "muted" }, job.title)),
+      h("span", { class: "spacer" }), h("span", { class: `badge ${job.state}` }, job.state)),
+    can("estimator") ? h("div", { class: "row" }, h("span", { class: "muted" }, "Drawing:"), revisionForm()) : null);
+  $("#app").replaceChildren(h("div", { class: "stack" }, head, P.planPanel(job, refresh)));
 }
 
 function revisionForm() {

@@ -90,3 +90,14 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .toast { background: #16202f; color: #fff; padding: 8px 12px; border-radius: 8px; max-width: 420px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
 .toast.error { background: var(--bad); }
 .empty { padding: 30px; text-align: center; color: var(--muted); }
+
+/* plans, capabilities, lab */
+textarea { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; min-width: 260px; }
+textarea.mono, pre.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+pre.scroll { max-height: 420px; overflow: auto; background: var(--chip); padding: 8px; border-radius: 6px; }
+label.inline { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: 13px; }
+.badge.cap-approved { background: #e3f4ea; color: var(--ok); }
+.badge.cap-draft { background: #fff1db; color: var(--warn); }
+.badge.cap-superseded, .badge.cap-retired { background: var(--chip); color: var(--muted); }
+.badge.REJECTED, .badge.SUPERSEDED { background: var(--chip); color: var(--muted); }
+#who select.small { padding: 1px 4px; font-size: 12px; }
