@@ -20,10 +20,21 @@ relicensed.
 | reportlab (open-source edition) | BSD-3-Clause | Balloon overlays, synthetic PDFs |
 | openpyxl | MIT | XLSX export |
 | Pillow (via pdfplumber/pypdfium2) | MIT-CMU (HPND) | Images |
+| cadquery-ocp | Apache-2.0 (bindings); bundles Open CASCADE Technology, LGPL-2.1 with the OCCT exception 1.0 | STEP reading and B-rep analysis (`geometry` extra) |
+| VTK (via cadquery-ocp) | BSD-3-Clause | Dependency of the OCCT bindings |
+| ezdxf | MIT | DXF reading (`geometry` extra) |
+| numpy | BSD-3-Clause | Mesh analysis, surrogate models |
+| pytesseract | Apache-2.0 | OCR wrapper (`ocr` extra) |
+| Tesseract OCR + eng/vie traineddata (system package) | Apache-2.0 | OCR fallback for image-only pages |
 | httpx | BSD-3-Clause | API test client |
 | jsonschema | MIT | Schema validation in tests |
 | pytest | MIT | Tests |
 | ruff | MIT | Lint |
+
+Open CASCADE Technology is used as a dynamically linked library inside the
+sandboxed geometry worker and is not modified. Under the LGPL, users may replace
+it with another build of OCCT (for example by installing a different
+`cadquery-ocp` wheel); its source is available from Open Cascade.
 
 No third-party code, fonts or images are vendored into this repository. The web
 UI is plain HTML, CSS and JavaScript written for this project, with no external

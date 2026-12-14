@@ -10,34 +10,57 @@ to machines.
 See [docs/PROJECT_UNDERSTANDING.md](docs/PROJECT_UNDERSTANDING.md) for scope,
 rules and roadmap.
 
-## What's here (v0.2: P0 Core + Inspect app)
+## What's here (v0.2.0)
 
-A working, self-hosted inspection-planning app. You upload a vector PDF drawing
-and the app extracts dimension callouts, with an evidence box for each one. A
-reviewer then confirms, edits or rejects each callout on the drawing. When a new
-revision is uploaded, the app shows what changed. After an engineer approves the
-job, you can export a ballooned PDF, a CSV, an XLSX or a JSON inspection plan,
-and you can enter measurement results to see a range comparison.
+A working, self-hosted app with two halves.
+
+**Inspect.** You upload a drawing PDF. The app extracts dimension callouts, each
+with an evidence box. Scanned pages fall back to OCR, and every OCR value needs
+review. A reviewer confirms, edits or rejects each callout on the drawing. When a
+new revision is uploaded, the app shows what changed. After an engineer approves
+the job, you can export a ballooned PDF, CSV, XLSX, JSON or the customer's own
+FAI workbook, and you can enter measurement results to see a range comparison.
+
+**Plan.** You upload a STEP, STL, 3MF or DXF file. A sandboxed worker with no
+network access analyses it. Against an approved machine capability, the app
+proposes advisory plans for FFF printing, 2D laser cutting or 3-axis CNC, each
+with stated ranges, checks and assumptions, or it abstains and says why. A
+reviewer approves a plan before it can be exported. A lab module plans and
+analyses the FFF research protocol (stages B–D).
 
 | Component | Path | Spec ref |
 |---|---|---|
-| MIR v0.1 models + JSON Schema | `src/manufac_ai/mir/`, `schemas/mir-v0.1.0.json` | §04 |
-| Safe PDF ingestion (size/magic/page limits, sandboxed subprocess with timeout) | `src/manufac_ai/ingest/pdf.py` | E7 |
-| Vector-PDF callout parser (rotation-aware text runs, stacked tolerances, ISO 2768 / JIS B 0405 general tolerances, GD&T, threads, fits, notes, VN/EN title blocks) | `src/manufac_ai/parse/` | FR01–FR02 |
-| Revision diff (position + text matching, ambiguity detection, balloon carry-over) | `src/manufac_ai/revision.py`, `service.py` | FR03 |
-| Review workflow: confirm / edit / reject / add, bulk confirm with strict gates, approval pinned to revision + document hash | `src/manufac_ai/service.py`, `lifecycle.py` | §04 |
-| SQLite (WAL) store, content-addressed files, roles, hashed API tokens, hash-chained append-only audit log | `src/manufac_ai/store.py` | E7 |
-| REST API (tenant-scoped, roles, If-Match concurrency, idempotent creates, strict CSP) | `src/manufac_ai/api/app.py` | §04, E7 |
-| Review UI (no build step): drawing viewer with boxes and balloons, revision changes, unread text, history | `src/manufac_ai/web/` | FR04 |
-| Exports: ballooned PDF, CSV, XLSX, JSON (non-executable) | `src/manufac_ai/exports.py` | FR05 |
-| `inspect.v1` adapter + measurement range comparison (never acceptance) | `src/manufac_ai/adapters/` | FR04–FR05 |
-| Synthetic labelled drawings + parser benchmark | `src/manufac_ai/synthetic/`, `src/manufac_ai/bench.py` | §05, E1–E3 |
-| Data/license register + CI gate | `registry/assets.toml`, `src/manufac_ai/registry/` | §08–§09 |
+| MIR v0.2 models + JSON Schema (v0.1 kept) | `src/manufac_ai/mir/`, `schemas/` | §04 |
+| Safe PDF ingestion (limits, sandboxed subprocess, OCR fallback) | `src/manufac_ai/ingest/pdf.py` | E7 |
+| Callout parser (rotation-aware runs, stacked tolerances, ISO 2768 / JIS B 0405, ISO 286 fit limits, GD&T, threads, VN/EN title blocks) and drawing checks | `src/manufac_ai/parse/` | FR01–FR02 |
+| Revision diff, review workflow, approval pinned to revision + hash | `revision.py`, `service.py`, `lifecycle.py` | FR03, §04 |
+| Customer XLSX templates (hostile-workbook checks), balloon renumbering, instruments | `templates.py`, `service.py` | FR05 |
+| Geometry worker: STEP (OCCT B-rep, faces, adjacency, holes/bosses/fillets), STL/3MF (watertightness, orientation, overhang, wall thickness), DXF (contours, nesting parts) | `src/manufac_ai/geometry/` | §03, E2 |
+| Capability registry (versions, four-eyes approval, expiry) | `planning.py` | §03 |
+| Adapters `inspect.v1`, `fff.v1`, `laser2d.v1`, `cnc3.v1` | `src/manufac_ai/adapters/` | §06 |
+| FFF lab protocol: DOE stages B/C/D, blinded confirmation, E4/E5 analysis, calibration, read-only Moonraker monitor | `src/manufac_ai/fff/` | §07, E4–E5 |
+| SQLite store, roles, hashed tokens, hash-chained audit with redactable details | `store.py` | E7 |
+| Backup/restore with manifest, job and tenant deletion | `ops.py`, `manufac backup/restore/tenant-delete` | E7 |
+| REST API and no-build web UI (EN/VI switch) | `api/`, `web/` | §04 |
+| Synthetic labelled drawings + parser benchmark | `synthetic/`, `bench.py` | §05, E1–E3 |
+| Data/license register + CI gate | `registry/assets.toml` | §08–§09 |
 
 ## Quick start
 
 ```bash
-pip install -e ".[app]"
+pip install -e ".[all]"
+```
+
+For OCR, also install the Tesseract binary (`apt install tesseract-ocr
+tesseract-ocr-vie`). `.[app]` alone gives Inspect without CAD or OCR. Or use
+Docker:
+
+```bash
+docker build -t manufac .
+```
+
+```bash
+docker run -p 8000:8000 -v manufac-data:/data manufac
 ```
 
 ```bash
@@ -62,9 +85,12 @@ manufac synth --count 5 --out out/synthetic
 | Role | Can |
 |---|---|
 | viewer | read jobs, drawings, exports and the audit log |
-| estimator | + upload jobs and revisions, edit and add requirements, record measurements |
-| reviewer | + confirm or reject requirements, approve and reopen jobs |
-| admin | + manage users in the tenant |
+| estimator | + upload drawings and geometry, edit requirements, generate plans, create lab run plans, record measurements and runs |
+| reviewer | + confirm or reject requirements, approve jobs and plans, write capability versions, export, unblind stage D |
+| admin | + approve capability versions they wrote (one-person labs), delete jobs |
+
+A capability version must be approved by someone other than its author
+(admins excepted).
 
 ### Workflow rules the app enforces
 
@@ -77,6 +103,13 @@ manufac synth --count 5 --out out/synthetic
   removes the approval. Exports require an approval for the current revision.
 - Measurements are compared only against confirmed, fully toleranced dimensions.
   The result is "inside/outside the stated range", never a part acceptance.
+- A plan is made only from approved, unexpired capabilities, and states its
+  assumptions. Missing parameters, open meshes, parts outside the envelope or
+  tilted CNC features cause an abstention, not a guess.
+- A plan is pinned to its geometry, drawing revision and capability version. A
+  change to any of them withdraws approval and blocks export.
+- Plan exports are advisory and non-executable: no G-code or CAM program.
+- FFF calibration uses only your own runs marked "learning permitted".
 
 ### Developer commands
 
@@ -104,16 +137,34 @@ manufac license-gate
 recall, unit errors, unflagged inferred values). Synthetic scores measure parser
 regressions only. They are **not** factory accuracy (spec §05).
 
+### Operations
+
+```bash
+manufac backup --data ./appdata --dest ./backups/2026-12-14
+```
+
+```bash
+manufac restore --src ./backups/2026-12-14 --data ./restored
+```
+
+A restore checks every file against the backup manifest and verifies the audit
+chain. A job can be deleted from the API (`DELETE /api/jobs/{id}`, admin). This
+removes its files and redacts its audit details, and the chain still verifies.
+`manufac tenant-delete` does the same for a whole tenant.
+
 ### Known limitations
 
-- Vector PDFs only: scanned or raster drawings are rejected rather than read
-  (OCR is not implemented yet).
-- No STEP/CAD ingestion yet (OCCT worker is planned).
-- ISO 286 fit codes such as `Ø20 H7` are recognised but their limits are not
-  resolved; they are flagged for manual entry.
-- Pages with a `/Rotate` attribute are flagged, not corrected.
-- Exports use a generic layout; mapping to a customer's own FAI template is not done.
-- Single-node SQLite deployment; PostgreSQL is the target for multi-node use.
+- Nothing has been measured on real drawings, real parts or real prints yet.
+  All benchmark numbers come from synthetic drawings and show parser
+  regressions only.
+- OCR is a fallback. On simulated scans, field recall is about 0.70 and every
+  value needs review.
+- FFF, laser and CNC estimates are uncalibrated (±35%, ±30%, ±40%) until
+  measured runs are recorded.
+- CNC planning is 3-axis and axis-aligned only. Nesting is a shelf heuristic.
+- The inspection review screens are English only; the navigation and planning
+  screens switch to Vietnamese.
+- Single-node SQLite deployment. PostgreSQL is the target for multi-node use.
 
 ## License
 

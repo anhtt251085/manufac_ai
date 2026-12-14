@@ -19,10 +19,10 @@ chuẩn bị hồ sơ kiểm tra và hỗ trợ lựa chọn phương án sản 
 
 | Priority | Module | Status in this repo |
 |---|---|---|
-| P0 commercial | **Core + Inspect**: PDF/STEP ingestion, requirement extraction, revision diff, inspection draft, export | MIR, vector-PDF parser, revision diff, review UI, approval, ballooned PDF/CSV/XLSX/JSON export, measurement comparison, audit ✅; OCR fallback, STEP/OCCT worker, customer templates ⏳ |
-| P0 research | **Additive / FFF**: calibrated profile recommender from our own lab data (116 planned prints) | MIR `Capability`/`Outcome` contracts ✅; `fff.v1` ⏳ |
-| P1 | Laser2D / sheet metal: DXF closed contours, estimates, nesting baseline | ⏳ after a validation partner is found |
-| P2 | CNC3 advisory planning; 3+2 / five-axis later | ⏳ after a sponsor is found |
+| P0 commercial | **Core + Inspect**: PDF/STEP ingestion, requirement extraction, revision diff, inspection draft, export | Vector-PDF parser, OCR fallback (always reviewed), ISO 286 fit limits (inferred, reviewed), `/Rotate` handling, drawing checks, revision diff, review UI, balloon renumbering, instruments, customer XLSX templates, exports, measurement comparison, redactable audit ✅ |
+| P0 research | **Additive / FFF**: calibrated profile recommender from our own lab data (116 planned prints) | `fff.v1` (orientation, support, physics estimate, bias/deviation models once ≥9/≥12 own runs exist), stage B/C/D run plans (12 + 80 + 24), blinded stage D, E4 and E5 analyses, read-only Moonraker monitor ✅; lab runs ⏳ |
+| P1 | Laser2D / sheet metal: DXF closed contours, estimates, nesting baseline | `laser2d.v1`: DXF contour checks, shelf nesting, uncalibrated estimates ✅; validation partner ⏳ |
+| P2 | CNC3 advisory planning; 3+2 / five-axis later | `cnc3.v1`: STEP features (holes, bosses, fillets), axis-aligned setup cover, tool reach and radius checks, abstains on tilted features ✅; sponsor ⏳ |
 | Backlog | Injection molding, welding, metal AM, robotics | Not planned |
 
 ## Non-negotiable rules (enforced in code)
@@ -78,27 +78,25 @@ Synthetic scores must never be presented as factory accuracy.
 
 ## Progress against spec §11
 
-Done in the P0 app (see README):
+Software built (see README and ADR-0002/0003): everything in the staged scope
+table marked ✅, plus the capability registry (versioned, four-eyes approval),
+plans pinned to geometry/revision/capability with automatic invalidation, MIR
+0.2.0, verified backup/restore, job and tenant deletion, a Dockerfile and an
+EN/VI interface switch for the planning screens.
 
-1. Vector-PDF callout parser scored against `manufac synth` labels
-   (`manufac bench`, run in CI).
-2. Persistence (SQLite in WAL mode + content-addressed object store), with an
-   immutable, hash-chained audit table. See ADR-0002.
-3. Review UI: drawing viewer with evidence boxes, revision changes, and
-   confirmation of ambiguous matches. See ADR-0002.
-4. Ballooned PDF, CSV, XLSX and JSON export (generic layout).
-
-Next:
+Not done, and not doable in software alone:
 
 1. Measure E1/E3 on real, customer-authorized drawings (with a data agreement
    recorded in `registry/assets.toml`). Synthetic scores are not evidence.
-2. OCR fallback for scanned drawings, with every OCR value marked for review.
-3. Sandboxed OCCT STEP worker: units, B-Rep face adjacency graph, basic shape
-   quantities.
-4. Customer FAI template mapping (e.g. AS9102 forms 1–3 layout) for XLSX export.
-5. ISO 286 fit tables so `H7`/`g6` limits can be proposed (still reviewed).
-6. `fff.v1` adapter skeleton: DOE design generator and logging schema for the
-   lab protocol (stages B–D).
+2. Run the FFF lab protocol (stages B–D) and record the runs; until then every
+   FFF estimate is an uncalibrated ±35% physics estimate, and E4/E5 cannot be
+   evaluated.
+3. Validate laser and CNC estimates with a partner shop; until then they are
+   uncalibrated (±30% / ±40%).
+4. E6 shop pilot. E7: the security tests run in CI, but no external penetration
+   test has been done.
+5. Translate the inspection review screens to Vietnamese (the planning screens
+   and navigation are translated).
 
 ## Open questions carried from the spec
 
