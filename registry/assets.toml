@@ -1,0 +1,168 @@
+# Data, model-weight and third-party software register.
+#
+# Spec v0.2 §08: record source, checksum, license, permitted purpose, data owner and
+# deletion policy; quarantine ambiguous assets. §09: AGPL tools are not bundled,
+# linked, modified or exposed as a service until legal review.
+#
+# status:   approved | quarantine | excluded
+# purposes: any of research, commercial_training, commercial_runtime, benchmark, docs
+# `manufac license-gate` (run in CI) fails on contradictions.
+#
+# Licenses marked "VERIFY" were not confirmed for the specific archive/weights;
+# such assets must stay in quarantine.
+
+[[asset]]
+id = "mfcad"
+kind = "dataset"
+ref = "T15"
+url = "https://github.com/hducg/MFCAD"
+license = "MIT"
+license_verified = false   # repository code is MIT; dataset archive must be checked separately
+status = "quarantine"
+permitted_purposes = ["research"]
+owner = "upstream"
+deletion_policy = "n/a (public)"
+notes = "Synthetic STEP machining features. Verify archive/derivative rights before commercial training."
+
+[[asset]]
+id = "aagnet-mfinstseg"
+kind = "dataset+code"
+ref = "T11"
+url = "https://github.com/whjdark/AAGNet"
+license = "VERIFY"
+license_verified = false
+status = "quarantine"
+permitted_purposes = ["research"]
+owner = "upstream"
+deletion_policy = "n/a (public)"
+notes = "Verify dataset archive, weights and derivative rights separately from code."
+
+[[asset]]
+id = "fdm-multimaterial-2026"
+kind = "dataset"
+ref = "T16"
+url = "https://doi.org/10.17632/zd6td6svd6.1"
+license = "VERIFY"
+license_verified = false
+status = "quarantine"
+permitted_purposes = ["research"]
+owner = "upstream"
+deletion_policy = "n/a (public)"
+notes = "Exploration only; no direct deployment. Check row provenance and machine context."
+
+[[asset]]
+id = "nist-ambench"
+kind = "dataset"
+ref = "T17"
+url = "https://www.nist.gov/ambench/benchmark-test-data"
+license = "VERIFY"
+license_verified = false
+status = "quarantine"
+permitted_purposes = ["research", "benchmark"]
+owner = "NIST"
+deletion_policy = "n/a (public)"
+notes = "Measurement-protocol reference. Public availability is not a blanket license."
+
+[[asset]]
+id = "kuleuven-thermal-fff"
+kind = "dataset"
+ref = "T18"
+url = "https://doi.org/10.48804/B0CMEN"
+license = "VERIFY"
+license_verified = false
+status = "quarantine"
+permitted_purposes = ["research"]
+owner = "KU Leuven"
+deletion_policy = "n/a (public)"
+notes = "256 single-wall prints; transfer to full 3D geometry unproven."
+
+[[asset]]
+id = "fff-visual-defects-2026"
+kind = "dataset"
+ref = "T19"
+url = "https://zenodo.org/records/18628777"
+license = "VERIFY"
+license_verified = false
+status = "quarantine"
+permitted_purposes = ["research", "benchmark"]
+owner = "upstream"
+deletion_policy = "n/a (public)"
+notes = "Check defect classes, camera domain and sequence leakage."
+
+[[asset]]
+id = "mvtec-ad"
+kind = "dataset"
+ref = "T20"
+url = "https://www.mvtec.com/research-teaching/datasets/mvtec-ad"
+license = "CC-BY-NC-SA-4.0"
+license_verified = true
+status = "quarantine"
+permitted_purposes = ["research"]
+owner = "MVTec"
+deletion_policy = "n/a (public)"
+notes = "Non-commercial: excluded from commercial training unless explicit permission. Derivatives not cleared."
+
+[[asset]]
+id = "occt"
+kind = "library"
+ref = "T23"
+url = "https://occt3d.com/open-cascade-technology/index.html"
+license = "LGPL-2.1-only WITH OCCT-exception-1.0"
+license_verified = true
+status = "approved"
+permitted_purposes = ["research", "commercial_runtime"]
+owner = "Open Cascade"
+deletion_policy = "n/a"
+notes = "Dynamic linking in sandboxed CAD worker; ship notices and honour relinking obligations."
+
+[[asset]]
+id = "orcaslicer"
+kind = "tool"
+ref = "T22"
+url = "https://github.com/OrcaSlicer/OrcaSlicer"
+license = "AGPL-3.0"
+license_verified = true
+status = "excluded"
+permitted_purposes = []
+owner = "upstream"
+deletion_policy = "n/a"
+notes = "Operated by authorised users as a separate program only. Do not bundle/link/modify/serve."
+
+[[asset]]
+id = "prusaslicer"
+kind = "tool"
+ref = "T22a"
+url = "https://github.com/prusa3d/PrusaSlicer"
+license = "AGPL-3.0"
+license_verified = true
+status = "excluded"
+permitted_purposes = []
+owner = "upstream"
+deletion_policy = "n/a"
+notes = "Same rule as OrcaSlicer."
+
+[[asset]]
+id = "obico-server"
+kind = "tool"
+ref = "T8"
+url = "https://github.com/TheSpaghettiDetective/obico-server"
+license = "AGPL-3.0"
+license_verified = true
+status = "excluded"
+permitted_purposes = []
+owner = "upstream"
+deletion_policy = "n/a"
+notes = "Monitoring reference only; integrate via public interfaces after legal review."
+
+[[asset]]
+id = "tla-synthetic-drawings"
+kind = "dataset"
+ref = "internal"
+url = "manufac synth"
+license = "PolyForm-Noncommercial-1.0.0"
+license_verified = true
+status = "approved"
+permitted_purposes = ["research", "commercial_training", "benchmark"]
+owner = "TLA"
+deletion_policy = "regenerable"
+notes = "Generated by this repository. Supports parsing/geometry only, not physical time/defects/cost."
