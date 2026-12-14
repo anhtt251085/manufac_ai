@@ -35,7 +35,28 @@ def test_ambiguous_match_requires_confirmation(req):
 
 
 def test_added_and_removed(req):
-    old = [req("D1"), req("D2", bbox=(400, 400, 440, 410))]
-    new = [req("D1"), req("D3", bbox=(10, 10, 40, 20))]
+    old = [req("D1"), req("D2", "20", "19.9", "20.1", bbox=(400, 400, 440, 410))]
+    new = [req("D1"), req("D3", "30", "29.9", "30.1", bbox=(10, 10, 40, 20))]
     s = summary(diff_requirements(old, new))
     assert s["added"] == 1 and s["removed"] == 1 and s["unchanged"] == 1
+
+
+def test_parser_ids_are_not_trusted_across_revisions(req):
+    """Inserting a callout shifts reading-order ids; matching must use position."""
+    old = [req("C1", "10", "9.9", "10.1", bbox=(100, 100, 140, 110)),
+           req("C2", "20", "19.9", "20.1", bbox=(300, 300, 340, 310))]
+    new = [req("C1", "5", "4.9", "5.1", bbox=(50, 20, 80, 30)),  # new callout near the top
+           req("C2", "10", "9.9", "10.1", bbox=(100, 100, 140, 110)),
+           req("C3", "20", "19.9", "20.1", bbox=(300, 300, 340, 310))]
+    changes = diff_requirements(old, new, match_ids=False)
+    s = summary(changes)
+    assert s == {**s, "added": 1, "unchanged": 2, "changed": 0, "removed": 0}
+    pairs = {c.new.id: c.old.id for c in changes if c.old and c.new}
+    assert pairs == {"C2": "C1", "C3": "C2"}
+
+
+def test_moved_callout_with_same_text_is_matched(req):
+    old = [req("C1", "10", "9.9", "10.1", bbox=(100, 100, 140, 110), text="10 ±0.1")]
+    new = [req("C1", "10", "9.9", "10.1", bbox=(500, 400, 540, 410), text="10 ±0.1")]
+    (c,) = diff_requirements(old, new, match_ids=False)
+    assert c.kind is ChangeKind.UNCHANGED

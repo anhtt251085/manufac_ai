@@ -83,5 +83,6 @@ class Lifecycle:
 
     def can_export(self, current_versions: dict[str, str]) -> bool:
         """Stale revisions cannot export (FR03)."""
-        return (self.state is JobState.APPROVED_ADVISORY
+        return (self.state in (JobState.APPROVED_ADVISORY, JobState.EXPORTED)
+                and bool(self.pinned_versions)
                 and all(current_versions.get(k) == v for k, v in self.pinned_versions.items()))

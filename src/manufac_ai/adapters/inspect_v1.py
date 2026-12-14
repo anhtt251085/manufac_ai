@@ -112,8 +112,9 @@ class InspectAdapter(ProcessAdapter):
         for r in requirements:
             if r.reviewer_state is ReviewerState.NEEDS_REVIEW:
                 flags.append(Flag("needs_review", "flagged for human review", r.id))
-            if r.is_simple_dimension and r.nominal is None:
-                flags.append(Flag("missing_nominal", "dimension has no nominal value", r.id,
+            if r.is_simple_dimension and r.nominal is None and (
+                    r.lower is None or r.upper is None):
+                flags.append(Flag("missing_nominal", "dimension has no value", r.id,
                                   critical=True))
             if r.is_simple_dimension and r.nominal is not None and (
                     r.lower is None or r.upper is None):

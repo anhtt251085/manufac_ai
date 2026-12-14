@@ -47,6 +47,55 @@ def cmd_synth(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench(args: argparse.Namespace) -> int:
+    import json
+
+    from manufac_ai import bench
+
+    sc = (bench.run_directory(Path(args.dir)) if args.dir
+          else bench.run_synthetic(args.count, args.seed))
+    summary = sc.summary()
+    print(json.dumps(summary, indent=2))
+    for e in sc.errors[: args.show_errors]:
+        print("  " + e, file=sys.stderr)
+    ok = (summary["field_precision"] >= args.min_precision
+          and summary["field_recall"] >= args.min_recall
+          and summary["unit_errors"] == 0 and summary["unflagged_inferred"] == 0)
+    return 0 if ok else 1
+
+
+def cmd_user_add(args: argparse.Namespace) -> int:
+    from manufac_ai.store import Role, Store
+
+    user, token = Store(Path(args.data)).add_user(args.tenant, args.name, Role(args.role))
+    print(f"created {user.role.value} {user.name!r} ({user.id}) in tenant {user.tenant_id!r}")
+    print(f"token (shown once, store it safely): {token}")
+    return 0
+
+
+def cmd_audit_verify(args: argparse.Namespace) -> int:
+    from manufac_ai.store import Store
+
+    ok = Store(Path(args.data)).verify_audit()
+    if ok:
+        print("audit chain intact")
+    else:
+        print("AUDIT CHAIN BROKEN", file=sys.stderr)
+    return 0 if ok else 1
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from manufac_ai.api.app import create_app
+
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("warning: serving beyond this computer; put it behind HTTPS", file=sys.stderr)
+    uvicorn.run(create_app(Path(args.data)), host=args.host, port=args.port,
+                proxy_headers=False, server_header=False)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="manufac")
     sub = p.add_subparsers(required=True)
@@ -65,6 +114,35 @@ def main(argv: list[str] | None = None) -> int:
     y.add_argument("--seed", type=int, default=0)
     y.add_argument("--no-pdf", action="store_true")
     y.set_defaults(func=cmd_synth)
+
+    b = sub.add_parser("bench", help="score the drawing parser against labelled drawings")
+    b.add_argument("--dir", help="directory of *.pdf + *.labels.json (default: generate)")
+    b.add_argument("--count", type=int, default=50)
+    b.add_argument("--seed", type=int, default=1000)
+    b.add_argument("--min-precision", type=float, default=0.95)
+    b.add_argument("--min-recall", type=float, default=0.90)
+    b.add_argument("--show-errors", type=int, default=20)
+    b.set_defaults(func=cmd_bench)
+
+    u = sub.add_parser("user", help="manage users")
+    usub = u.add_subparsers(required=True)
+    ua = usub.add_parser("add", help="create a user and print their API token")
+    ua.add_argument("--data", default="data")
+    ua.add_argument("--tenant", required=True)
+    ua.add_argument("--name", required=True)
+    ua.add_argument("--role", choices=["viewer", "estimator", "reviewer", "admin"],
+                    required=True)
+    ua.set_defaults(func=cmd_user_add)
+
+    av = sub.add_parser("audit-verify", help="check the audit log hash chain")
+    av.add_argument("--data", default="data")
+    av.set_defaults(func=cmd_audit_verify)
+
+    sv = sub.add_parser("serve", help="run the web app")
+    sv.add_argument("--data", default="data")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.set_defaults(func=cmd_serve)
 
     args = p.parse_args(argv)
     return int(args.func(args))

@@ -9,13 +9,25 @@ relicensed.
 | Package | License | Use |
 |---|---|---|
 | pydantic | MIT | MIR models and validation |
-| FastAPI | MIT | HTTP API (`api` extra) |
+| FastAPI | MIT | HTTP API (`app` extra) |
+| Starlette (via FastAPI) | BSD-3-Clause | HTTP toolkit |
+| uvicorn | BSD-3-Clause | ASGI server for `manufac serve` |
+| python-multipart | Apache-2.0 | File uploads |
+| pdfplumber | MIT | PDF character extraction |
+| pdfminer.six (via pdfplumber) | MIT | PDF parsing |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause; bundles PDFium (BSD-3-Clause and others) | Page rendering to PNG |
+| pypdf | BSD-3-Clause | Merging balloon overlays into PDFs |
+| reportlab (open-source edition) | BSD-3-Clause | Balloon overlays, synthetic PDFs |
+| openpyxl | MIT | XLSX export |
+| Pillow (via pdfplumber/pypdfium2) | MIT-CMU (HPND) | Images |
 | httpx | BSD-3-Clause | API test client |
-| reportlab (open-source edition) | BSD-3-Clause | Synthetic PDF rendering (`synthetic` extra) |
-| pdfplumber | MIT | Test-time PDF text verification |
 | jsonschema | MIT | Schema validation in tests |
 | pytest | MIT | Tests |
 | ruff | MIT | Lint |
+
+No third-party code, fonts or images are vendored into this repository. The web
+UI is plain HTML, CSS and JavaScript written for this project, with no external
+scripts or CDN assets.
 
 ## Planned / referenced components
 

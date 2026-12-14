@@ -164,6 +164,7 @@ class Requirement(_MIRModel):
     provenance: Provenance
     reviewer_state: ReviewerState = ReviewerState.UNREVIEWED
     feature_refs: tuple[Identifier, ...] = ()
+    quantity: int = Field(default=1, ge=1, description="Instances, e.g. 4 for a '4X' callout")
 
     @model_validator(mode="before")
     @classmethod
@@ -181,7 +182,8 @@ class Requirement(_MIRModel):
             raise ValueError("an inferred value cannot be an approved specification; "
                              "re-record it with provenance=approved after review")
         if self.type in SIMPLE_DIMENSION_TYPES:
-            if self.nominal is not None and self.unit is None:
+            has_value = any(v is not None for v in (self.nominal, self.lower, self.upper))
+            if has_value and self.unit is None:
                 raise ValueError("dimensional requirement with a value needs an explicit unit")
             if self.unit is not None:
                 expected = (UnitDimension.ANGLE if self.type is RequirementType.ANGLE
@@ -208,7 +210,8 @@ class Requirement(_MIRModel):
 
     @property
     def is_fully_toleranced(self) -> bool:
-        return None not in (self.nominal, self.lower, self.upper, self.unit)
+        """Both limits and the unit are known (limit dimensions have no nominal)."""
+        return None not in (self.lower, self.upper, self.unit)
 
 
 class Feature(_MIRModel):

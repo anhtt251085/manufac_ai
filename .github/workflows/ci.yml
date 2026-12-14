@@ -44,3 +44,5 @@ jobs:
         run: pytest
       - name: Synthetic fixture smoke test
         run: manufac synth --count 5 --out out/ci-synthetic
+      - name: Parser benchmark on synthetic drawings (regression gate, not factory accuracy)
+        run: manufac bench --count 30 --seed 1000

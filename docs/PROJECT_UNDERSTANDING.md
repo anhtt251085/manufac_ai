@@ -19,7 +19,7 @@ chuẩn bị hồ sơ kiểm tra và hỗ trợ lựa chọn phương án sản 
 
 | Priority | Module | Status in this repo |
 |---|---|---|
-| P0 commercial | **Core + Inspect**: PDF/STEP ingestion, requirement extraction, revision diff, inspection draft, export | MIR, revision diff, `inspect.v1`, API, synthetic data ✅; PDF parser, STEP/OCCT worker, UI ⏳ |
+| P0 commercial | **Core + Inspect**: PDF/STEP ingestion, requirement extraction, revision diff, inspection draft, export | MIR, vector-PDF parser, revision diff, review UI, approval, ballooned PDF/CSV/XLSX/JSON export, measurement comparison, audit ✅; OCR fallback, STEP/OCCT worker, customer templates ⏳ |
 | P0 research | **Additive / FFF**: calibrated profile recommender from our own lab data (116 planned prints) | MIR `Capability`/`Outcome` contracts ✅; `fff.v1` ⏳ |
 | P1 | Laser2D / sheet metal: DXF closed contours, estimates, nesting baseline | ⏳ after a validation partner is found |
 | P2 | CNC3 advisory planning; 3+2 / five-axis later | ⏳ after a sponsor is found |
@@ -39,7 +39,9 @@ chuẩn bị hồ sơ kiểm tra và hỗ trợ lựa chọn phương án sản 
 | No machine-write endpoints; exports are non-executable | API + test `test_no_machine_write_endpoints` |
 | Tenant isolation, idempotent creates, optimistic concurrency | `api/app.py` + tests |
 | Data/license register with source, license, purpose, owner and deletion policy; ambiguous assets quarantined | `registry/assets.toml` + `manufac license-gate` |
-| The LLM extracts and explains; it never overrides constraints | design rule for upcoming parser and planner work |
+| The LLM extracts and explains; it never overrides constraints | the P0 parser is deterministic (no LLM); rule kept for later work |
+| Inferred values (general tolerance, bare numbers) are never bulk-confirmed | `service._bulk_ok`, provenance `INFERRED` |
+| Approval is pinned to a revision and document hash; audit log is hash-chained and append-only (DB triggers) | `service.approve`, `store.py`, `manufac audit-verify` |
 
 ## Architecture target
 
@@ -74,17 +76,27 @@ ingest+revision ─► evidence & geometry ─► capability registry
 The synthetic generator (`manufac synth`) supports E1–E3 development only.
 Synthetic scores must never be presented as factory accuracy.
 
-## Next engineering steps (spec §11, weeks 3–8)
+## Progress against spec §11
 
-1. Vector-PDF callout parser (pdfplumber text and coordinates) scored against
-   `manufac synth` labels. OCR is a fallback only.
-2. Sandboxed OCCT STEP worker: units, B-Rep face adjacency graph, basic shape
+Done in the P0 app (see README):
+
+1. Vector-PDF callout parser scored against `manufac synth` labels
+   (`manufac bench`, run in CI).
+2. Persistence (SQLite in WAL mode + content-addressed object store), with an
+   immutable, hash-chained audit table. See ADR-0002.
+3. Review UI: drawing viewer with evidence boxes, revision changes, and
+   confirmation of ambiguous matches. See ADR-0002.
+4. Ballooned PDF, CSV, XLSX and JSON export (generic layout).
+
+Next:
+
+1. Measure E1/E3 on real, customer-authorized drawings (with a data agreement
+   recorded in `registry/assets.toml`). Synthetic scores are not evidence.
+2. OCR fallback for scanned drawings, with every OCR value marked for review.
+3. Sandboxed OCCT STEP worker: units, B-Rep face adjacency graph, basic shape
    quantities.
-3. Persistence (PostgreSQL + object store) behind the existing API, plus an
-   immutable audit table.
-4. Review UI (React): drawing viewer with evidence boxes, revision diff, and
-   confirmation of ambiguous matches.
-5. Annotated PDF and XLSX export in the customer's template.
+4. Customer FAI template mapping (e.g. AS9102 forms 1–3 layout) for XLSX export.
+5. ISO 286 fit tables so `H7`/`g6` limits can be proposed (still reviewed).
 6. `fff.v1` adapter skeleton: DOE design generator and logging schema for the
    lab protocol (stages B–D).
 

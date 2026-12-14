@@ -2,9 +2,12 @@
 
 Matching strategy, in order of trust:
 
-1. Same customer characteristic id (balloon number) and same type.
-2. Same type and source location within ``position_tol`` (page-normalised).
-3. Otherwise unmatched. If more than one candidate qualifies at step 2 the pair
+1. Same customer characteristic id and same type (only with ``match_ids=True``;
+   parser ids are reading-order numbers and must not be matched across revisions).
+2. Same type and source location within ``position_tol``.
+3. Same type and identical drawing text, unique in both revisions (a callout that
+   moved on the sheet).
+4. Otherwise unmatched. If more than one candidate qualifies at step 2 the pair
    is *ambiguous* and must be confirmed by a person; we never pick silently.
 """
 
@@ -54,14 +57,15 @@ def _diff_fields(old: Requirement, new: Requirement) -> tuple[str, ...]:
 
 
 def diff_requirements(old: list[Requirement], new: list[Requirement], *,
-                      position_tol: float = 15.0) -> list[RequirementChange]:
+                      position_tol: float = 15.0,
+                      match_ids: bool = True) -> list[RequirementChange]:
     changes: list[RequirementChange] = []
     old_by_id = {r.id: r for r in old}
     unmatched_old = dict(old_by_id)
     pending_new: list[Requirement] = []
 
     for n in new:
-        o = unmatched_old.get(n.id)
+        o = unmatched_old.get(n.id) if match_ids else None
         if o is not None and o.type is n.type:
             del unmatched_old[n.id]
             fields = _diff_fields(o, n)
@@ -70,6 +74,7 @@ def diff_requirements(old: list[Requirement], new: list[Requirement], *,
         else:
             pending_new.append(n)
 
+    unplaced: list[Requirement] = []
     for n in pending_new:
         nc = _centre(n)
         cands = []
@@ -89,6 +94,20 @@ def diff_requirements(old: list[Requirement], new: list[Requirement], *,
         elif len(cands) > 1:
             changes.append(RequirementChange(ChangeKind.AMBIGUOUS, None, n,
                                              candidates=tuple(sorted(c.id for c in cands))))
+        else:
+            unplaced.append(n)
+
+    ambiguous_ids = {c for ch in changes for c in ch.candidates}
+    for n in unplaced:
+        same = [o for o in unmatched_old.values() if o.id not in ambiguous_ids
+                and o.type is n.type and o.original_text == n.original_text]
+        twins = [m for m in unplaced if m.type is n.type and m.original_text == n.original_text]
+        if len(same) == 1 and len(twins) == 1:
+            o = same[0]
+            del unmatched_old[o.id]
+            fields = _diff_fields(o, n)
+            changes.append(RequirementChange(ChangeKind.CHANGED if fields else ChangeKind.UNCHANGED,
+                                             o, n, fields))
         else:
             changes.append(RequirementChange(ChangeKind.ADDED, None, n))
 
