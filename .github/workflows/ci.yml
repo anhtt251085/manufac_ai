@@ -15,7 +15,19 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses Git's SHA-256 object format. actions/checkout initialises a
+      # SHA-1 repository and cannot fetch SHA-256 commits, so check out manually.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+          git log -1 --format='checked out %H'
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
