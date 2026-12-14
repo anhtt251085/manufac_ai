@@ -21,7 +21,7 @@ def req(rid, text, bbox, nominal="10", sha="a" * 64):
 
 
 def fake_parse(reqs, sha):
-    def _parse(data, units):
+    def _parse(data, units, revision=None):
         return ParsedUpload(sha, 1, Unit.MM, reqs, {r.id: () for r in reqs},
                             {"pages": [{"number": 1, "width": 842, "height": 595}],
                              "unparsed": [], "issues": [], "coverage": {}})

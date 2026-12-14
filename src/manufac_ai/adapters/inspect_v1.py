@@ -45,6 +45,48 @@ _METHOD_HINTS: dict[RequirementType, str] = {
     RequirementType.ANGLE: "protractor / CMM (reviewer to confirm)",
 }
 
+# Rule of thumb (10:1 gauge-maker's rule relaxed to ~4:1 for shop instruments): the
+# instrument's resolution should be well under the tolerance band. These are
+# suggestions only; the reviewer chooses the instrument (FR04).
+_BANDS_MM = ((Decimal("0.01"), "CMM / air gauge / comparator with gauge blocks"),
+             (Decimal("0.04"), "micrometer / bore gauge / CMM"),
+             (Decimal("0.2"), "digital caliper (0.01) or micrometer"),
+             (None, "caliper / steel rule"))
+
+
+def suggest_method(r: Requirement, flags: tuple[str, ...] | list[str] = ()) -> str:
+    """A short instrument suggestion. Always ends with 'reviewer to confirm'."""
+    tail = " (reviewer to confirm)"
+    if r.type is RequirementType.GDT:
+        return "CMM or functional gauge per the feature control frame" + tail
+    if r.type is RequirementType.FINISH:
+        if r.original_text.strip().upper().startswith(("RA", "RZ")):
+            return "surface roughness tester" + tail
+        return "visual check against the finish specification / certificate" + tail
+    if r.type is RequirementType.MATERIAL:
+        return "material certificate / mill test report" + tail
+    if r.type is RequirementType.NOTE:
+        if any(f == "thread" for f in flags) or r.original_text.strip().upper().startswith("M"):
+            return "thread plug / ring gauge (GO/NO-GO)" + tail
+        return "visual / document check" + tail
+    if r.type is RequirementType.ANGLE:
+        return "bevel protractor / CMM" + tail
+    if r.lower is None or r.upper is None or r.unit is None:
+        return _METHOD_HINTS.get(r.type, "") or ("instrument to be chosen" + tail)
+    try:
+        band = convert(r.upper - r.lower, r.unit, Unit.MM)
+    except UnitError:
+        return _METHOD_HINTS.get(r.type, "")
+    for limit, name in _BANDS_MM:
+        if limit is None or band <= limit:
+            pick = name
+            break
+    if r.type is RequirementType.DIAMETER and band <= Decimal("0.04"):
+        pick = "pin gauges or bore gauge (hole) / micrometer (shaft) / CMM"
+    if r.type is RequirementType.RADIUS:
+        pick = "radius gauge / optical comparator" + (" / CMM" if band <= Decimal("0.1") else "")
+    return f"{pick} — tolerance band {band.normalize()} mm{tail}"
+
 
 @dataclass(frozen=True)
 class Characteristic:
@@ -183,7 +225,7 @@ class InspectAdapter(ProcessAdapter):
                 number=n, requirement_id=r.id, type=r.type, original_text=r.original_text,
                 nominal=r.nominal, lower=r.lower, upper=r.upper, unit=r.unit,
                 page=r.source.page, bbox=r.source.bbox,
-                method_suggestion=_METHOD_HINTS.get(r.type)))
+                method_suggestion=suggest_method(r)))
         return out
 
     @staticmethod

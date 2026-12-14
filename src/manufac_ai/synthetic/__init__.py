@@ -337,3 +337,33 @@ def generate(out_dir: Path, count: int, *, seed: int = 0, with_revisions: bool =
                            encoding="utf-8")
             written.append(lab)
     return written
+
+
+def scan_pdf(pdf: bytes, seed: int, *, dpi: int = 200, skew_deg: float = 0.4,
+             noise: float = 0.04) -> bytes:
+    """Simulate a scan: render to grey pixels, add skew, blur and speckle, and wrap
+    the image in an image-only PDF of the same page size (no text layer)."""
+    import io
+    import random
+
+    import pypdfium2 as pdfium
+    from PIL import Image, ImageFilter
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    rng = random.Random(seed)
+    page = pdfium.PdfDocument(pdf)[0]
+    w_pt, h_pt = page.get_size()
+    img = page.render(scale=dpi / 72, grayscale=True).to_pil().convert("L")
+    img = img.rotate(rng.uniform(-skew_deg, skew_deg), resample=Image.BICUBIC, fillcolor=255)
+    img = img.filter(ImageFilter.GaussianBlur(radius=rng.uniform(0.3, 0.8)))
+    px = img.load()
+    for _ in range(int(img.width * img.height * noise / 100)):
+        x, y = rng.randrange(img.width), rng.randrange(img.height)
+        px[x, y] = rng.choice((0, 255))
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=(w_pt, h_pt), invariant=1)
+    cv.drawImage(ImageReader(img), 0, 0, width=w_pt, height=h_pt)
+    cv.showPage()
+    cv.save()
+    return buf.getvalue()

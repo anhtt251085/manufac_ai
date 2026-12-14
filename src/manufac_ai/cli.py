@@ -53,7 +53,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
     from manufac_ai import bench
 
     sc = (bench.run_directory(Path(args.dir)) if args.dir
-          else bench.run_synthetic(args.count, args.seed))
+          else bench.run_synthetic(args.count, args.seed, scan=args.scan))
     summary = sc.summary()
     print(json.dumps(summary, indent=2))
     for e in sc.errors[: args.show_errors]:
@@ -122,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--min-precision", type=float, default=0.95)
     b.add_argument("--min-recall", type=float, default=0.90)
     b.add_argument("--show-errors", type=int, default=20)
+    b.add_argument("--scan", action="store_true",
+                   help="score simulated scans (OCR path); report only, OCR is a fallback")
     b.set_defaults(func=cmd_bench)
 
     u = sub.add_parser("user", help="manage users")

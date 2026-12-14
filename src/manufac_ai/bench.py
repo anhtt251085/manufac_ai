@@ -24,7 +24,8 @@ from pathlib import Path
 
 from manufac_ai.ingest.pdf import extract
 from manufac_ai.mir.models import Provenance, Requirement, ReviewerState
-from manufac_ai.parse.drawing import parse_drawing
+from manufac_ai.parse.drawing import UnitsNotFound, parse_drawing
+from manufac_ai.units import Unit
 
 FIELDS = ("type", "nominal", "lower", "upper", "unit", "quantity")
 
@@ -114,8 +115,11 @@ def score(pred: list[Requirement], gold: list[Requirement], *, inferred_ids: set
                                 f"want {getattr(g, f)!r} ({g.original_text!r})")
                 if f == "unit" and _present(p, f) and _present(g, f):
                     s.unit_errors += 1
-        if g.id in inferred_ids and (p.provenance is not Provenance.INFERRED
-                                     or p.reviewer_state is not ReviewerState.NEEDS_REVIEW):
+        # An inferred label must never come back looking explicit: it must be flagged
+        # for review, and any limits the parser filled in must be marked inferred.
+        has_limits = p.lower is not None or p.upper is not None
+        if g.id in inferred_ids and (p.reviewer_state is not ReviewerState.NEEDS_REVIEW
+                                     or (has_limits and p.provenance is not Provenance.INFERRED)):
             s.unflagged_inferred += 1
             s.errors.append(f"{name} {g.id}: inferred value not flagged for review")
     for j, g in enumerate(gold):
@@ -134,16 +138,26 @@ def run_directory(directory: Path) -> Score:
     for lab_path in sorted(directory.glob("*.labels.json")):
         lab = json.loads(lab_path.read_text(encoding="utf-8"))
         pdf = lab_path.with_name(lab_path.name.replace(".labels.json", ".pdf"))
-        result = parse_drawing(extract(pdf.read_bytes()))
+        content = extract(pdf.read_bytes())
+        try:
+            result = parse_drawing(content)
+        except UnitsNotFound:
+            # The app would ask the user; answer with the labelled units.
+            total.errors.append(f"{lab_path.stem}: units not found, asked the user")
+            result = parse_drawing(content, units=Unit(lab["part"]["units"]))
         gold = [Requirement.model_validate(r) for r in lab["requirements"]]
         total.add(score(result.requirements, gold, inferred_ids=set(lab.get("inferred_ids", [])),
                         name=lab_path.stem.replace(".labels", "")))
     return total
 
 
-def run_synthetic(count: int, seed: int) -> Score:
-    from manufac_ai.synthetic import generate
+def run_synthetic(count: int, seed: int, *, scan: bool = False) -> Score:
+    """Generate and score. ``scan`` replaces each PDF with a simulated scan (OCR path)."""
+    from manufac_ai.synthetic import generate, scan_pdf
 
     with tempfile.TemporaryDirectory() as tmp:
         generate(Path(tmp), count, seed=seed)
+        if scan:
+            for i, pdf in enumerate(sorted(Path(tmp).glob("*.pdf"))):
+                pdf.write_bytes(scan_pdf(pdf.read_bytes(), seed + i))
         return run_directory(Path(tmp))

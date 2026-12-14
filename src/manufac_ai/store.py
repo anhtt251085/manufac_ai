@@ -26,7 +26,7 @@ from typing import Any
 from manufac_ai.lifecycle import JobState
 from manufac_ai.mir.models import Requirement
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -70,6 +70,36 @@ CREATE TABLE IF NOT EXISTS audit (
   user_id TEXT, action TEXT NOT NULL, entity TEXT NOT NULL, detail TEXT NOT NULL,
   prev_hash TEXT NOT NULL, hash TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS audit_entity ON audit (tenant_id, entity);
+CREATE TABLE IF NOT EXISTS audit_detail (seq INTEGER PRIMARY KEY, detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS templates (
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT NOT NULL, mapping TEXT NOT NULL,
+  sha256 TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS files (
+  tenant_id TEXT NOT NULL, sha256 TEXT NOT NULL, kind TEXT NOT NULL, filename TEXT NOT NULL,
+  size INTEGER NOT NULL, analysis TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, sha256));
+CREATE TABLE IF NOT EXISTS job_files (
+  job_id TEXT NOT NULL REFERENCES jobs(id), tenant_id TEXT NOT NULL, sha256 TEXT NOT NULL,
+  kind TEXT NOT NULL, added_by TEXT NOT NULL, added_at TEXT NOT NULL,
+  PRIMARY KEY (job_id, sha256));
+CREATE TABLE IF NOT EXISTS capabilities (
+  tenant_id TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL,
+  state TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, id, version));
+CREATE TABLE IF NOT EXISTS plans (
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, job_id TEXT NOT NULL REFERENCES jobs(id),
+  process TEXT NOT NULL, plan_revision INTEGER NOT NULL, data TEXT NOT NULL,
+  detail TEXT NOT NULL, state TEXT NOT NULL, pinned TEXT NOT NULL DEFAULT '{}',
+  version INTEGER NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS plans_job ON plans (tenant_id, job_id);
+CREATE TABLE IF NOT EXISTS plan_reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, plan_id TEXT NOT NULL,
+  data TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS outcomes (
+  tenant_id TEXT NOT NULL, id TEXT NOT NULL, job_id TEXT, plan_id TEXT, kind TEXT NOT NULL,
+  data TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, id));
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
   BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
@@ -130,10 +160,26 @@ class Store:
         c = self._connect()
         try:  # executescript manages its own transaction
             c.executescript(_DDL)
-            c.execute("INSERT OR IGNORE INTO meta VALUES ('schema_version', ?)",
-                      (str(SCHEMA_VERSION),))
+            self._migrate(c)
         finally:
             c.close()
+
+    @staticmethod
+    def _migrate(c: sqlite3.Connection) -> None:
+        """Additive, idempotent migrations to SCHEMA_VERSION."""
+        def cols(table: str) -> set[str]:
+            return {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+
+        if "instrument" not in cols("requirements"):
+            c.execute("ALTER TABLE requirements ADD COLUMN instrument TEXT")
+        if "fmt" not in cols("audit"):
+            # fmt 1: detail hashed inline (v1 rows). fmt 2: the chain hashes the
+            # detail's SHA-256, and the detail lives in audit_detail, so it can be
+            # redacted for a deletion request without breaking the chain.
+            c.execute("ALTER TABLE audit ADD COLUMN fmt INTEGER NOT NULL DEFAULT 1")
+            c.execute("ALTER TABLE audit ADD COLUMN detail_sha TEXT")
+        c.execute("INSERT INTO meta VALUES ('schema_version', ?) ON CONFLICT (key) "
+                  "DO UPDATE SET value = excluded.value", (str(SCHEMA_VERSION),))
 
     # ------------------------------------------------------------ plumbing
     def _connect(self) -> sqlite3.Connection:
@@ -173,30 +219,51 @@ class Store:
         row = c.execute("SELECT hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
         prev = row["hash"] if row else "0" * 64
         at = now()
+        detail_json = _canon(detail)
+        detail_sha = hashlib.sha256(detail_json.encode()).hexdigest()
         body = _canon({"at": at, "tenant": tenant, "user": user, "action": action,
-                       "entity": entity, "detail": detail})
+                       "entity": entity, "detail_sha": detail_sha})
         h = hashlib.sha256((prev + body).encode()).hexdigest()
-        c.execute("INSERT INTO audit (at, tenant_id, user_id, action, entity, detail, prev_hash,"
-                  " hash) VALUES (?,?,?,?,?,?,?,?)",
-                  (at, tenant, user, action, entity, _canon(detail), prev, h))
+        cur = c.execute("INSERT INTO audit (at, tenant_id, user_id, action, entity, detail, "
+                        "prev_hash, hash, fmt, detail_sha) VALUES (?,?,?,?,?,?,?,?,2,?)",
+                        (at, tenant, user, action, entity, "{}", prev, h, detail_sha))
+        c.execute("INSERT INTO audit_detail VALUES (?,?)", (cur.lastrowid, detail_json))
 
     def audit_log(self, tenant: str, entity_prefix: str | None = None) -> list[dict[str, Any]]:
         with self.read() as c:
-            q = "SELECT * FROM audit WHERE tenant_id = ?"
+            q = ("SELECT a.*, d.detail AS detail2 FROM audit a LEFT JOIN audit_detail d "
+                 "ON d.seq = a.seq WHERE a.tenant_id = ?")
             args: list[Any] = [tenant]
             if entity_prefix:
-                q += " AND entity LIKE ?"
+                q += " AND a.entity LIKE ?"
                 args.append(entity_prefix + "%")
-            rows = c.execute(q + " ORDER BY seq", args).fetchall()
-        return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]
+            rows = c.execute(q + " ORDER BY a.seq", args).fetchall()
+        out = []
+        for r in rows:
+            d = {k: r[k] for k in r.keys() if k != "detail2"}  # noqa: SIM118
+            if r["fmt"] == 2:
+                d["detail"] = json.loads(r["detail2"]) if r["detail2"] else {"redacted": True}
+            else:
+                d["detail"] = json.loads(r["detail"])
+            out.append(d)
+        return out
 
     def verify_audit(self) -> bool:
+        """Check the hash chain. Redacted details do not break it (their hash is kept);
+        a detail that is present must still match its hash."""
         prev = "0" * 64
         with self.read() as c:
-            for r in c.execute("SELECT * FROM audit ORDER BY seq"):
-                body = _canon({"at": r["at"], "tenant": r["tenant_id"], "user": r["user_id"],
-                               "action": r["action"], "entity": r["entity"],
-                               "detail": json.loads(r["detail"])})
+            for r in c.execute("SELECT a.*, d.detail AS detail2 FROM audit a LEFT JOIN "
+                               "audit_detail d ON d.seq = a.seq ORDER BY a.seq"):
+                head = {"at": r["at"], "tenant": r["tenant_id"], "user": r["user_id"],
+                        "action": r["action"], "entity": r["entity"]}
+                if r["fmt"] == 2:
+                    if r["detail2"] is not None and hashlib.sha256(
+                            r["detail2"].encode()).hexdigest() != r["detail_sha"]:
+                        return False
+                    body = _canon({**head, "detail_sha": r["detail_sha"]})
+                else:
+                    body = _canon({**head, "detail": json.loads(r["detail"])})
                 if r["prev_hash"] != prev or \
                         hashlib.sha256((prev + body).encode()).hexdigest() != r["hash"]:
                     return False
@@ -248,6 +315,20 @@ class Store:
         if r is None:
             raise NotFound("document")
         return dict(r), self.object_path(tenant, sha).read_bytes()
+
+    def put_object(self, tenant: str, sha: str, data: bytes, suffix: str) -> None:
+        path = self.object_path(tenant, sha, suffix)
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(path.suffix + ".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(path)
+
+    def get_object(self, tenant: str, sha: str, suffix: str) -> bytes:
+        path = self.object_path(tenant, sha, suffix)
+        if not path.exists():
+            raise NotFound("object")
+        return path.read_bytes()
 
     def cached_object(self, tenant: str, sha: str, suffix: str) -> Path:
         return self.object_path(tenant, sha, suffix)
@@ -314,13 +395,19 @@ class Store:
         return [{"requirement": Requirement.model_validate_json(r["data"]),
                  "original": json.loads(r["original"]), "balloon": r["balloon"],
                  "flags": json.loads(r["flags"]), "updated_by": r["updated_by"],
-                 "updated_at": r["updated_at"]} for r in rows]
+                 "updated_at": r["updated_at"], "instrument": r["instrument"]} for r in rows]
+
+    def set_instrument(self, c: sqlite3.Connection, rev_id: str, req_id: str,
+                       instrument: str | None) -> None:
+        c.execute("UPDATE requirements SET instrument=? WHERE revision_id=? AND id=?",
+                  (instrument, rev_id, req_id))
 
     def put_requirement(self, c: sqlite3.Connection, rev_id: str, req: Requirement,
                         balloon: int | None, flags: tuple[str, ...] | list[str],
                         user: str | None) -> None:
         data = req.model_dump_json()
-        c.execute("INSERT INTO requirements VALUES (?,?,?,?,?,?,?,?) "
+        c.execute("INSERT INTO requirements (revision_id, id, balloon, data, original, flags, "
+                  "updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?) "
                   "ON CONFLICT (revision_id, id) DO UPDATE SET balloon=excluded.balloon, "
                   "data=excluded.data, flags=excluded.flags, updated_by=excluded.updated_by, "
                   "updated_at=excluded.updated_at",

@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from manufac_ai import __version__, exports, service
+from manufac_ai.adapters.inspect_v1 import suggest_method
 from manufac_ai.ingest.pdf import MAX_BYTES, IntakeError, render_page_png
 from manufac_ai.mir.models import Measurement, PartRevision
 from manufac_ai.service import Forbidden, WorkflowError
@@ -63,6 +64,16 @@ class RunCreate(BaseModel):
 
 class MeasurementBatch(BaseModel):
     measurements: list[Measurement]
+
+
+class InstrumentSet(BaseModel):
+    instrument: str | None = Field(default=None, max_length=120)
+
+
+class Renumber(BaseModel):
+    mode: str = Field(default="reading_order", pattern="^(reading_order|compact|mapping)$")
+    mapping: dict[str, int] | None = None
+    start: int = Field(default=1, ge=1, le=9999)
 
 
 class UserCreate(BaseModel):
@@ -280,7 +291,25 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
                     {"code": f.code, "message": f.message, "critical": f.critical})
         return [{"requirement": r["requirement"].model_dump(mode="json"), "balloon": r["balloon"],
                  "flags": r["flags"], "checks": checks.get(r["requirement"].id, []),
-                 "bulk_ok": service._bulk_ok(r), "updated_by": r["updated_by"]} for r in rows]
+                 "bulk_ok": service._bulk_ok(r), "updated_by": r["updated_by"],
+                 "instrument": r["instrument"],
+                 "method": suggest_method(r["requirement"], r["flags"])} for r in rows]
+
+    @app.put("/api/revisions/{rev_id}/requirements/{req_id}/instrument")
+    def put_instrument(rev_id: str, req_id: str, body: InstrumentSet, user: U,
+                       if_match: IfMatch = None) -> JSONResponse:
+        service.set_instrument(store, user, rev_id, req_id, body.instrument,
+                               expected_version=_version(if_match))
+        job = store.job(user.tenant_id, store.revision(user.tenant_id, rev_id)["job_id"])
+        return _with_etag({"instrument": body.instrument}, job["version"])
+
+    @app.post("/api/revisions/{rev_id}/balloons")
+    def renumber(rev_id: str, body: Renumber, user: U, if_match: IfMatch = None) -> JSONResponse:
+        out = service.renumber_balloons(store, user, rev_id, mode=body.mode,
+                                        mapping=body.mapping, start=body.start,
+                                        expected_version=_version(if_match))
+        job = store.job(user.tenant_id, store.revision(user.tenant_id, rev_id)["job_id"])
+        return _with_etag({"balloons": out}, job["version"])
 
     @app.patch("/api/revisions/{rev_id}/requirements/{req_id}")
     def patch_requirement(rev_id: str, req_id: str, body: RequirementUpdate, user: U,
@@ -348,6 +377,44 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
         return Response(data, media_type="application/pdf",
                         headers={"Content-Disposition": "inline; filename=drawing.pdf"})
 
+    # ----------------------------------------------------------- templates
+    @app.get("/api/templates")
+    def templates(user: U) -> list[dict[str, Any]]:
+        return service.list_templates(store, user)
+
+    @app.post("/api/templates", status_code=201)
+    async def create_template(user: U, name: Annotated[str, Form(min_length=1, max_length=100)],
+                              mapping: Annotated[str, Form(max_length=20000)],
+                              file: Annotated[UploadFile | None, File()] = None
+                              ) -> dict[str, Any]:
+        import json as _json
+
+        try:
+            m = _json.loads(mapping)
+        except ValueError as exc:
+            raise HTTPException(422, "mapping must be JSON") from exc
+        data = await _read_upload(file) if file is not None else None
+        return service.create_template(store, user, name=name, mapping=m, data=data)
+
+    @app.get("/api/templates/{template_id}/blank.xlsx")
+    def template_blank(template_id: str, user: U) -> Response:
+        data, _ = service.load_template(store, user, template_id)
+        return Response(data, media_type=_MEDIA["xlsx"],
+                        headers={"Content-Disposition": 'attachment; filename="template.xlsx"'})
+
+    @app.get("/api/jobs/{job_id}/export/template/{template_id}")
+    def export_template(job_id: str, template_id: str, user: U) -> Response:
+        data, mapping = service.load_template(store, user, template_id)
+        bundle = service.export_bundle(store, user, job_id)
+        try:
+            body = exports.to_template_xlsx(bundle, data, mapping)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        name = f"{bundle['job']['part_id']}_rev{bundle['revision']['label']}_FAI.xlsx"
+        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in name)
+        return Response(body, media_type=_MEDIA["xlsx"],
+                        headers={"Content-Disposition": f'attachment; filename="{safe}"'})
+
     # ---------------------------------------------------------------- runs
     @app.post("/api/jobs/{job_id}/runs", status_code=201)
     def create_run(job_id: str, body: RunCreate, user: U) -> dict[str, Any]:
@@ -372,6 +439,19 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
         comps = service.record_measurements(store, user, run_id, ms)
         return {"run_id": run_id, "comparisons": comps,
                 "disclaimer": "range comparison only; not a part acceptance decision"}
+
+    @app.post("/api/runs/{run_id}/measurements.xlsx")
+    async def measurements_xlsx(run_id: str, user: U, file: Annotated[UploadFile, File()],
+                                template: Annotated[str, Form()] = "builtin-fai"
+                                ) -> dict[str, Any]:
+        data = await _read_upload(file)
+        ms = service.measurements_from_xlsx(store, user, run_id, data, template)
+        comps = service.record_measurements(store, user, run_id, ms)
+        return {"run_id": run_id, "comparisons": comps,
+                "disclaimer": "range comparison only; not a part acceptance decision"}
+
+    from manufac_ai.api import extra
+    extra.register(app, store, U, IfMatch)
 
     # ------------------------------------------------------------------ UI
     if WEB_DIR.exists():

@@ -38,6 +38,7 @@ from manufac_ai.mir.models import (
     ReviewerState,
     SourceRef,
 )
+from manufac_ai.parse.checks import check_requirements
 from manufac_ai.parse.drawing import PARSER_VERSION, UnitsNotFound, parse_drawing
 from manufac_ai.revision import ChangeKind, diff_requirements
 from manufac_ai.store import ConflictError, NotFound, Role, Store, User
@@ -88,20 +89,26 @@ class ParsedUpload:
     summary: dict[str, Any]
 
 
-def parse_upload(data: bytes, units: Unit | None) -> ParsedUpload:
+def parse_upload(data: bytes, units: Unit | None, revision: str | None = None) -> ParsedUpload:
     try:
         content = extract(data)
         result = parse_drawing(content, units=units)
     except (IntakeError, UnitsNotFound) as exc:
         raise WorkflowError(str(exc)) from exc
+    gen = (f"ISO 2768-{result.context.general_class}" if result.context.general_class else
+           (f"±{result.context.general_tol}" if result.context.general_tol is not None
+            else None))
+    findings = check_requirements(
+        result.requirements, revision_label=revision, general_tolerance=gen,
+        texts=[r.original_text for r in result.requirements]
+        + [r.full_text for r in result.unparsed])
     summary = {
+        "findings": [f.__dict__ for f in findings],
+        "ocr_pages": list(content.ocr_pages),
         "coverage": result.coverage,
         "units": result.units.value,
         "units_source": result.context.units_source if units is None else "chosen by user",
-        "general_tolerance": (f"ISO 2768-{result.context.general_class}"
-                              if result.context.general_class else
-                              (f"±{result.context.general_tol}"
-                               if result.context.general_tol is not None else None)),
+        "general_tolerance": gen,
         "issues": [i.__dict__ for i in result.issues],
         "unparsed": [{"text": r.full_text, "page": r.page, "bbox": r.bbox}
                      for r in result.unparsed],
@@ -118,7 +125,7 @@ def create_job(store: Store, user: User, *, data: bytes, filename: str, part_id:
     require(user, Role.ESTIMATOR)
     if (prior := store.idempotent(user.tenant_id, idempotency_key)) is not None:
         return {**store.job(user.tenant_id, prior["job_id"]), "replayed": True}
-    parsed = parse_upload(data, units)
+    parsed = parse_upload(data, units, revision)
     job_id, rev_id = _new_id("job"), _new_id("rev")
     with store.tx() as c:
         ts = datetime.now(UTC).isoformat(timespec="seconds")
@@ -193,7 +200,7 @@ def _insert_revision(store: Store, c: Any, user: User, job_id: str, rev_id: str,
 def add_revision(store: Store, user: User, job_id: str, *, data: bytes, filename: str,
                  revision: str, units: Unit | None, expected_version: int | None) -> dict[str, Any]:
     require(user, Role.ESTIMATOR)
-    parsed = parse_upload(data, units)
+    parsed = parse_upload(data, units, revision)
     rev_id = _new_id("rev")
     with store.tx() as c:
         job = store.job(user.tenant_id, job_id, c)
@@ -552,3 +559,161 @@ def _first_error(exc: Exception) -> str:
         e = errs()[0]
         return str(e.get("msg", exc)).removeprefix("Value error, ")
     return str(exc)
+
+
+# ------------------------------------------------- instruments and numbering
+def _invalidate(lc: Lifecycle, user: User, reason: str) -> None:
+    if lc.state in (JobState.APPROVED_ADVISORY, JobState.EXPORTED):
+        lc.transition(JobState.REVIEW_READY, actor=user.id,
+                      reason=f"approval invalidated: {reason}")
+        lc.pinned_versions = {}
+
+
+def set_instrument(store: Store, user: User, rev_id: str, req_id: str, instrument: str | None,
+                   *, expected_version: int | None) -> None:
+    """The reviewer's instrument choice for a characteristic (FR04). Part of the
+    approved plan, so changing it removes an approval."""
+    require(user, Role.ESTIMATOR)
+    instrument = (instrument or "").strip()[:120] or None
+    with store.tx() as c:
+        job, _ = _job_for_revision(store, user, rev_id, c)
+        if req_id not in {r["requirement"].id for r in store.requirements(rev_id, c)}:
+            raise NotFound("requirement")
+        store.set_instrument(c, rev_id, req_id, instrument)
+        lc = _lifecycle(job)
+        _invalidate(lc, user, f"instrument for {req_id} changed")
+        _save_lifecycle(store, c, user, job, lc, expected_version)
+        store.audit(c, user.tenant_id, user.id, "requirement.instrument", f"job:{job['id']}",
+                    revision=rev_id, requirement=req_id, instrument=instrument)
+
+
+def renumber_balloons(store: Store, user: User, rev_id: str, *, mode: str = "reading_order",
+                      mapping: dict[str, int] | None = None, start: int = 1,
+                      expected_version: int | None) -> dict[str, int]:
+    """Customer-controlled numbering (FR06).
+
+    ``reading_order``: number non-rejected requirements by page, then top-to-bottom
+    and left-to-right. ``compact``: keep the current order, remove gaps.
+    ``mapping``: explicit ``{requirement_id: balloon}`` for the listed ones; numbers
+    must stay unique.
+    """
+    require(user, Role.ESTIMATOR)
+    with store.tx() as c:
+        job, _ = _job_for_revision(store, user, rev_id, c)
+        rows = store.requirements(rev_id, c)
+        live = [r for r in rows if r["requirement"].reviewer_state is not ReviewerState.REJECTED]
+        if mode == "mapping":
+            if not mapping:
+                raise WorkflowError("mapping is empty")
+            known = {r["requirement"].id for r in rows}
+            if set(mapping) - known:
+                raise WorkflowError(f"unknown requirements {sorted(set(mapping) - known)}")
+            new = {r["requirement"].id: r["balloon"] for r in rows}
+            new.update({k: int(v) for k, v in mapping.items()})
+            used = [b for b in new.values() if b is not None]
+            if any(b < 1 for b in used) or len(used) != len(set(used)):
+                raise WorkflowError("balloon numbers must be unique positive integers")
+        else:
+            if mode == "reading_order":
+                def key(r: dict[str, Any]) -> tuple[Any, ...]:
+                    src = r["requirement"].source
+                    bb = src.bbox or (0.0, 0.0, 0.0, 0.0)
+                    return (src.page or 0, round(bb[1] / 12), bb[0])
+                ordered = sorted(live, key=key)
+            elif mode == "compact":
+                ordered = sorted(live, key=lambda r: (r["balloon"] is None, r["balloon"] or 0))
+            else:
+                raise WorkflowError(f"unknown numbering mode {mode!r}")
+            new = {r["requirement"].id: None for r in rows}
+            new.update({r["requirement"].id: i for i, r in enumerate(ordered, start=start)})
+        for r in rows:
+            q = r["requirement"]
+            if new[q.id] != r["balloon"]:
+                store.put_requirement(c, rev_id, q, new[q.id], r["flags"], user.id)
+        lc = _lifecycle(job)
+        _invalidate(lc, user, "balloons renumbered")
+        _save_lifecycle(store, c, user, job, lc, expected_version)
+        store.audit(c, user.tenant_id, user.id, "balloons.renumber", f"job:{job['id']}",
+                    revision=rev_id, mode=mode, balloons=new)
+    return {k: v for k, v in new.items() if v is not None}
+
+
+# --------------------------------------------------------------- templates
+def create_template(store: Store, user: User, *, name: str, mapping: dict[str, Any],
+                    data: bytes | None) -> dict[str, Any]:
+    from manufac_ai.templates import TemplateError, check_xlsx, fill, validate_mapping
+
+    require(user, Role.REVIEWER)
+    try:
+        m = validate_mapping(mapping)
+        if data is not None:
+            check_xlsx(data)
+            fill(data, m, {}, [])  # proves the sheet and cells exist
+    except TemplateError as exc:
+        raise WorkflowError(str(exc)) from exc
+    tid = _new_id("tpl")
+    sha = None
+    with store.tx() as c:
+        if data is not None:
+            from manufac_ai.ingest.pdf import sha256 as _sha
+
+            sha = _sha(data)
+            store.put_object(user.tenant_id, sha, data, ".xlsx")
+        c.execute("INSERT INTO templates VALUES (?,?,?,?,?,?,?)",
+                  (tid, user.tenant_id, name.strip()[:100] or "template", json.dumps(m), sha,
+                   user.id, datetime.now(UTC).isoformat(timespec="seconds")))
+        store.audit(c, user.tenant_id, user.id, "template.create", f"template:{tid}",
+                    name=name, mapping=m, sha256=sha)
+    return {"id": tid, "name": name, "mapping": m, "sha256": sha}
+
+
+def list_templates(store: Store, user: User) -> list[dict[str, Any]]:
+    with store.read() as c:
+        rows = c.execute("SELECT * FROM templates WHERE tenant_id=? ORDER BY created_at",
+                         (user.tenant_id,)).fetchall()
+    builtin = {"id": "builtin-fai", "name": "Built-in first-article layout", "builtin": True}
+    return [builtin] + [{"id": r["id"], "name": r["name"], "mapping": json.loads(r["mapping"]),
+                         "sha256": r["sha256"], "created_at": r["created_at"]} for r in rows]
+
+
+def load_template(store: Store, user: User, template_id: str) -> tuple[bytes, dict[str, Any]]:
+    from manufac_ai.templates import default_template
+
+    if template_id == "builtin-fai":
+        return default_template()
+    with store.read() as c:
+        r = c.execute("SELECT * FROM templates WHERE tenant_id=? AND id=?",
+                      (user.tenant_id, template_id)).fetchone()
+    if r is None:
+        raise NotFound("template")
+    mapping = json.loads(r["mapping"])
+    if r["sha256"] is None:
+        data, _ = default_template()
+    else:
+        data = store.get_object(user.tenant_id, r["sha256"], ".xlsx")
+    return data, mapping
+
+
+def measurements_from_xlsx(store: Store, user: User, run_id: str, data: bytes,
+                           template_id: str) -> list[Measurement]:
+    """Read measured values from a filled-in template (FR05) into Measurements."""
+    from manufac_ai.templates import TemplateError, read_measurements
+
+    _, mapping = load_template(store, user, template_id)
+    with store.read() as c:
+        run = c.execute("SELECT * FROM runs WHERE tenant_id=? AND id=?",
+                        (user.tenant_id, run_id)).fetchone()
+    if run is None:
+        raise NotFound("run")
+    rows = store.requirements(run["revision_id"])
+    try:
+        lines = read_measurements(data, mapping)
+    except TemplateError as exc:
+        raise WorkflowError(str(exc)) from exc
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    key = "balloon" if "balloon" in mapping["columns"] else "requirement_id"
+    w.writerow([key, "value", "unit"])
+    for ln in lines:
+        w.writerow([ln[key], ln["value"], ln["unit"]])
+    return parse_measurement_csv(buf.getvalue(), rows)

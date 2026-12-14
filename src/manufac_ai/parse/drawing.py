@@ -13,13 +13,14 @@ from dataclasses import dataclass, field, replace
 from manufac_ai.ingest.pdf import PdfContent
 from manufac_ai.mir.models import Provenance, Requirement, RequirementType, ReviewerState, SourceRef
 from manufac_ai.parse.grammar import Callout, DrawingContext, TolSource, parse_callout, read_context
+from manufac_ai.parse.iso286 import fit_limits
 from manufac_ai.parse.text import Run, runs_for_page
 from manufac_ai.units import Unit
 
-PARSER_VERSION = "vector-grammar/0.2"
+PARSER_VERSION = "vector-grammar/0.3"
 
 _REVIEW_FLAGS = {"bare_number", "fit_not_resolved", "one_sided_tolerance", "no_tolerance",
-                 "comma_decimal", "gdt", "reference_dimension", "split_from_text"}
+                 "comma_decimal", "gdt", "reference_dimension", "split_from_text", "ocr"}
 
 
 def split_run(run: Run, ctx: DrawingContext, depth: int = 0) -> list[tuple[Run, Callout]] | None:
@@ -78,6 +79,8 @@ class ParseResult:
 
 
 def _confidence(c: Callout) -> float:
+    if "ocr" in c.flags:
+        return 0.6
     if c.type in (RequirementType.GDT,):
         return 0.5
     if not c.is_dimension:
@@ -91,11 +94,25 @@ def _confidence(c: Callout) -> float:
     return 0.7
 
 
+def resolve_fit(c: Callout, units: Unit) -> Callout:
+    """Fill ISO 286 limits for a single tolerance class on a mm drawing (still inferred)."""
+    if c.tol_source is not TolSource.FIT or c.fit is None or c.nominal is None:
+        return c
+    if (c.unit or units) is not Unit.MM:
+        return c
+    lim = fit_limits(c.nominal, c.fit)
+    if lim is None:
+        return c
+    flags = tuple(f for f in c.flags if f != "fit_not_resolved") + (f"fit_limits_iso286:{c.fit}",)
+    return replace(c, lower=lim[0], upper=lim[1], flags=flags)
+
+
 def _to_requirement(rid: str, run: Run, c: Callout, units: Unit, doc_hash: str) -> Requirement:
     unit: Unit | None = None
     if c.is_dimension:
         unit = Unit.DEG if c.type is RequirementType.ANGLE else (c.unit or units)
-    inferred = c.tol_source is TolSource.GENERAL or "bare_number" in c.flags
+    inferred = (c.tol_source is TolSource.GENERAL or "bare_number" in c.flags
+                or (c.tol_source is TolSource.FIT and c.lower is not None))
     needs_review = inferred or bool(set(c.flags) & _REVIEW_FLAGS) or c.type is RequirementType.GDT
     return Requirement(
         id=rid, type=c.type, original_text=run.full_text,
@@ -124,13 +141,18 @@ def parse_drawing(content: PdfContent, *, units: Unit | None = None) -> ParseRes
     if final_units is None:
         raise UnitsNotFound("the drawing does not state its units; choose mm or inch")
 
+    ocr_pages = set(content.ocr_pages)
+    if ocr_pages:
+        issues.append(Issue("ocr", "pages " + ", ".join(map(str, sorted(ocr_pages)))
+                            + " have no text layer and were read by OCR; every value "
+                              "from them must be checked against the drawing"))
     if not content.has_text:
-        issues.append(Issue("no_text", "no vector text found; the PDF may be a scan "
-                                       "(OCR is not available yet)"))
+        issues.append(Issue("no_text", "no text found; the PDF may be a scan and OCR "
+                                       "found nothing (or is not installed)"))
     for p in content.pages:
-        if p.rotation:
-            issues.append(Issue("page_rotated", f"page is rotated {p.rotation}°; "
-                                                 "check box positions", p.number))
+        if p.rotation % 90:
+            issues.append(Issue("page_rotated", f"page rotation {p.rotation}° is not a "
+                                                 "multiple of 90°; check box positions", p.number))
 
     reqs: list[Requirement] = []
     unparsed: list[Run] = []
@@ -146,6 +168,9 @@ def parse_drawing(content: PdfContent, *, units: Unit | None = None) -> ParseRes
             unparsed.append(run)
 
     for run, c in pieces:
+        c = resolve_fit(c, final_units)
+        if run.page in ocr_pages:
+            c = replace(c, flags=(*c.flags, "ocr"))
         rid = f"C{len(reqs) + 1}"
         try:
             req = _to_requirement(rid, run, c, final_units, content.sha256)

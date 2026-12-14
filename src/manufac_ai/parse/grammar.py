@@ -6,8 +6,8 @@ Design rules:
 * A callout that does not match a known form is reported as unparsed, not guessed.
 * Limits computed from a general tolerance are marked ``inferred`` by the caller,
   so a reviewer must confirm them.
-* Fits (``Ø10 H7``) keep the nominal and leave limits unknown: ISO 286 lookups
-  are not implemented yet, and an approximate lookup would be worse than none.
+* Fits (``Ø10 H7``) keep the nominal here; :mod:`manufac_ai.parse.iso286` fills
+  limits for supported classes on mm drawings, and they stay *inferred*.
 """
 
 from __future__ import annotations

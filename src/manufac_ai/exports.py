@@ -13,7 +13,7 @@ import json
 from decimal import Decimal
 from typing import Any
 
-from manufac_ai.adapters.inspect_v1 import _METHOD_HINTS
+from manufac_ai.adapters.inspect_v1 import suggest_method
 from manufac_ai.mir.models import MIRDocument, Requirement
 
 COLUMNS = ["balloon", "requirement_id", "type", "drawing_text", "nominal", "lower", "upper",
@@ -30,7 +30,8 @@ def rows(bundle: dict[str, Any]) -> list[list[Any]]:
         q: Requirement = r["requirement"]
         out.append([r["balloon"], q.id, q.type.value, q.original_text, _s(q.nominal),
                     _s(q.lower), _s(q.upper), "" if q.unit is None else q.unit.value,
-                    q.quantity, q.source.page or "", _METHOD_HINTS.get(q.type, ""), "", "", ""])
+                    q.quantity, q.source.page or "", suggest_method(q, r.get("flags", ())),
+                    r.get("instrument") or "", "", ""])
     return out
 
 
@@ -44,6 +45,36 @@ def header(bundle: dict[str, Any]) -> list[tuple[str, str]]:
             ("Approved at", review.get("signed_at", "")),
             ("Parser", rev["parser_version"]),
             ("Notice", "Advisory inspection plan. Not a part acceptance or certification.")]
+
+
+def template_rows(bundle: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for r in bundle["rows"]:
+        q: Requirement = r["requirement"]
+        out.append({"balloon": r["balloon"], "requirement_id": q.id, "type": q.type.value,
+                    "drawing_text": q.original_text, "nominal": _s(q.nominal),
+                    "lower": _s(q.lower), "upper": _s(q.upper),
+                    "unit": "" if q.unit is None else q.unit.value, "quantity": q.quantity,
+                    "page": q.source.page or "", "method": suggest_method(q, r.get("flags", ())),
+                    "instrument": r.get("instrument") or "", "actual": "", "result": ""})
+    return out
+
+
+def template_header(bundle: dict[str, Any]) -> dict[str, str]:
+    from datetime import UTC, datetime
+
+    h = dict(header(bundle))
+    return {"part_id": h["Part"], "title": h["Title"], "revision": h["Revision"],
+            "document_sha256": h["Drawing SHA-256"], "units": h["Units"],
+            "approved_by": h["Approved by"], "approved_at": h["Approved at"],
+            "parser": h["Parser"], "notice": h["Notice"],
+            "report_date": datetime.now(UTC).date().isoformat()}
+
+
+def to_template_xlsx(bundle: dict[str, Any], template: bytes, mapping: dict[str, Any]) -> bytes:
+    from manufac_ai.templates import fill
+
+    return fill(template, mapping, template_header(bundle), template_rows(bundle))
 
 
 def to_csv(bundle: dict[str, Any]) -> bytes:
@@ -125,7 +156,11 @@ def to_ballooned_pdf(bundle: dict[str, Any], original: bytes) -> bytes:
     for n, page in enumerate(reader.pages, start=1):
         box = page.cropbox
         x0, y0 = float(box.left), float(box.bottom)
-        w, h = float(box.width), float(box.height)
+        uw, uh = float(box.width), float(box.height)  # unrotated page space
+        rot = int(page.get("/Rotate", 0) or 0) % 360
+        # Boxes are in the page as displayed (pdfplumber applies /Rotate), so draw the
+        # overlay in displayed orientation and rotate it back into page space.
+        w, h = (uh, uw) if rot in (90, 270) else (uw, uh)
         if n in by_page:
             buf = io.BytesIO()
             cv = canvas.Canvas(buf, pagesize=(w, h))
@@ -146,9 +181,14 @@ def to_ballooned_pdf(bundle: dict[str, Any], original: bytes) -> bytes:
                                 f"{bundle['revision']['document_sha256'][:12]} - advisory only")
             cv.save()
             overlay = PdfReader(io.BytesIO(buf.getvalue())).pages[0]
+            from pypdf import Transformation
+            t = {0: Transformation(), 90: Transformation().rotate(90).translate(uw, 0),
+                 180: Transformation().rotate(180).translate(uw, uh),
+                 270: Transformation().rotate(270).translate(0, uh)}[rot]
             if x0 or y0:
-                from pypdf import Transformation
-                overlay.add_transformation(Transformation().translate(x0, y0))
+                t = t.translate(x0, y0)
+            if rot or x0 or y0:
+                overlay.add_transformation(t)
             page.merge_page(overlay)
         writer.add_page(page)
     out = io.BytesIO()
