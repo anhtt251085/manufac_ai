@@ -1,0 +1,1186 @@
+{
+  "$defs": {
+    "CandidatePlan": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "blocked_requirements": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "type": "string"
+          },
+          "title": "Blocked Requirements",
+          "type": "array"
+        },
+        "evidence_refs": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "job_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective"
+        },
+        "operations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Operation"
+          },
+          "title": "Operations",
+          "type": "array"
+        },
+        "plan_revision": {
+          "minimum": 1,
+          "title": "Plan Revision",
+          "type": "integer"
+        },
+        "predicted_cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Range"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "predicted_time": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Range"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "process": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Process",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "job_id",
+        "process",
+        "plan_revision"
+      ],
+      "title": "CandidatePlan",
+      "type": "object"
+    },
+    "Capability": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved At"
+        },
+        "approved_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved By"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "material_grade": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Grade"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "description": "Decimal number as a string; written precision is significant",
+            "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+            "type": "string"
+          },
+          "description": "Approved fixed values, e.g. kerf_mm, min_wall_mm, machine_rate_per_h",
+          "title": "Parameters",
+          "type": "object"
+        },
+        "permitted_bounds": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "Decimal number as a string; written precision is significant",
+                "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+                "type": "string"
+              },
+              {
+                "description": "Decimal number as a string; written precision is significant",
+                "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "description": "Parameter name -> (min, max) approved range",
+          "title": "Permitted Bounds",
+          "type": "object"
+        },
+        "process": {
+          "description": "Adapter process key, e.g. 'fff', 'laser2d', 'cnc3'",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Process",
+          "type": "string"
+        },
+        "profile_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile Version"
+        },
+        "site_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Site Id",
+          "type": "string"
+        },
+        "source": {
+          "description": "Who/what established this capability",
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "work_envelope_mm": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "description": "Decimal number as a string; written precision is significant",
+                  "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+                  "type": "string"
+                },
+                {
+                  "description": "Decimal number as a string; written precision is significant",
+                  "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+                  "type": "string"
+                },
+                {
+                  "description": "Decimal number as a string; written precision is significant",
+                  "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Work Envelope Mm"
+        }
+      },
+      "required": [
+        "id",
+        "site_id",
+        "machine_id",
+        "process",
+        "source"
+      ],
+      "title": "Capability",
+      "type": "object"
+    },
+    "Feature": {
+      "additionalProperties": false,
+      "properties": {
+        "accessible_directions": {
+          "default": [],
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Accessible Directions",
+          "type": "array"
+        },
+        "dimensions": {
+          "additionalProperties": {
+            "description": "Decimal number as a string; written precision is significant",
+            "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+            "type": "string"
+          },
+          "title": "Dimensions",
+          "type": "object"
+        },
+        "edge_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Edge Refs",
+          "type": "array"
+        },
+        "face_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Face Refs",
+          "type": "array"
+        },
+        "id": {
+          "description": "Stable within a revision only",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/FeatureType"
+        },
+        "uncertainty": {
+          "default": 1.0,
+          "description": "0 = certain, 1 = no confidence",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Uncertainty",
+          "type": "number"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "title": "Feature",
+      "type": "object"
+    },
+    "FeatureType": {
+      "enum": [
+        "hole",
+        "pocket",
+        "slot",
+        "step",
+        "chamfer",
+        "fillet",
+        "boss",
+        "planar_face",
+        "freeform",
+        "unknown"
+      ],
+      "title": "FeatureType",
+      "type": "string"
+    },
+    "Measurement": {
+      "additionalProperties": false,
+      "properties": {
+        "characteristic_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Characteristic Id",
+          "type": "string"
+        },
+        "instrument_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instrument Id"
+        },
+        "reading_index": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Reading Index",
+          "type": "integer"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uncertainty"
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "Decimal number as a string; written precision is significant",
+          "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "characteristic_id",
+        "value",
+        "unit"
+      ],
+      "title": "Measurement",
+      "type": "object"
+    },
+    "Operation": {
+      "additionalProperties": false,
+      "properties": {
+        "depends_on": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "resource_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "type": "string"
+          },
+          "title": "Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Operation",
+      "type": "object"
+    },
+    "Outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "deviations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Deviations",
+          "type": "array"
+        },
+        "failure_mode": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Failure taxonomy code; failed runs are kept",
+          "title": "Failure Mode"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "learning_permitted": {
+          "default": false,
+          "description": "Opt-in only: data owner must permit use for training",
+          "title": "Learning Permitted",
+          "type": "boolean"
+        },
+        "machine_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9._:\\-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Machine Id"
+        },
+        "material_batch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Batch"
+        },
+        "measurements": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Measurement"
+          },
+          "title": "Measurements",
+          "type": "array"
+        },
+        "observations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Protocol log fields, e.g. filament_lot, ambient_c",
+          "title": "Observations",
+          "type": "object"
+        },
+        "operator_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator Id"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "plan_revision": {
+          "minimum": 1,
+          "title": "Plan Revision",
+          "type": "integer"
+        },
+        "rework": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rework"
+        },
+        "run_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scrap": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scrap"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "values": {
+          "additionalProperties": {
+            "description": "Decimal number as a string; written precision is significant",
+            "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+            "type": "string"
+          },
+          "description": "Numeric observations, e.g. mass_g, print_time_min",
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "plan_id",
+        "plan_revision",
+        "run_id"
+      ],
+      "title": "Outcome",
+      "type": "object"
+    },
+    "PartRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "coordinate_frame": {
+          "default": "part",
+          "maxLength": 64,
+          "title": "Coordinate Frame",
+          "type": "string"
+        },
+        "geometry_uri": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geometry Uri"
+        },
+        "job_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "mir_version": {
+          "default": "0.2.0",
+          "enum": [
+            "0.1.0",
+            "0.2.0"
+          ],
+          "title": "Mir Version",
+          "type": "string"
+        },
+        "parser_version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Parser Version",
+          "type": "string"
+        },
+        "part_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Part Id",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Revision label as written; unknown revisions are rejected",
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "source_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Hash",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Row-major 4x4 homogeneous transform to the part frame",
+          "title": "Transform"
+        },
+        "units": {
+          "$ref": "#/$defs/Unit"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "job_id",
+        "part_id",
+        "revision",
+        "source_hash",
+        "units",
+        "parser_version"
+      ],
+      "title": "PartRevision",
+      "type": "object"
+    },
+    "Provenance": {
+      "enum": [
+        "extracted",
+        "inferred",
+        "approved",
+        "unknown"
+      ],
+      "title": "Provenance",
+      "type": "string"
+    },
+    "Range": {
+      "additionalProperties": false,
+      "properties": {
+        "high": {
+          "description": "Decimal number as a string; written precision is significant",
+          "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+          "title": "High",
+          "type": "string"
+        },
+        "low": {
+          "description": "Decimal number as a string; written precision is significant",
+          "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+          "title": "Low",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "unit"
+      ],
+      "title": "Range",
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "datum_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Datum Refs",
+          "type": "array"
+        },
+        "feature_refs": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "type": "string"
+          },
+          "title": "Feature Refs",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "lower": {
+          "anyOf": [
+            {
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower limit (absolute, not deviation)",
+          "title": "Lower"
+        },
+        "nominal": {
+          "anyOf": [
+            {
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nominal"
+        },
+        "original_text": {
+          "description": "Verbatim source text, never normalised",
+          "minLength": 1,
+          "title": "Original Text",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "quantity": {
+          "default": 1,
+          "description": "Instances, e.g. 4 for a '4X' callout",
+          "minimum": 1,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "reviewer_state": {
+          "$ref": "#/$defs/ReviewerState",
+          "default": "unreviewed"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "type": {
+          "$ref": "#/$defs/RequirementType"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper limit (absolute, not deviation)",
+          "title": "Upper"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "original_text",
+        "source",
+        "confidence",
+        "provenance"
+      ],
+      "title": "Requirement",
+      "type": "object"
+    },
+    "RequirementType": {
+      "enum": [
+        "linear",
+        "diameter",
+        "radius",
+        "angle",
+        "gdt",
+        "note",
+        "material",
+        "finish"
+      ],
+      "title": "RequirementType",
+      "type": "string"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "properties": {
+        "corrections": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Corrections",
+          "type": "object"
+        },
+        "critical_blockers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Critical Blockers",
+          "type": "array"
+        },
+        "decision": {
+          "$ref": "#/$defs/ReviewDecision"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "reviewer_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:\\-]+$",
+          "title": "Reviewer Id",
+          "type": "string"
+        },
+        "reviewer_role": {
+          "minLength": 1,
+          "title": "Reviewer Role",
+          "type": "string"
+        },
+        "signed_at": {
+          "format": "date-time",
+          "title": "Signed At",
+          "type": "string"
+        },
+        "source_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "e.g. {'part_revision': 'B', 'profile': 'v3'}",
+          "title": "Source Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "reviewer_id",
+        "reviewer_role",
+        "decision",
+        "reason",
+        "signed_at"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "ReviewDecision": {
+      "enum": [
+        "approve",
+        "reject",
+        "request_changes"
+      ],
+      "title": "ReviewDecision",
+      "type": "string"
+    },
+    "ReviewerState": {
+      "enum": [
+        "unreviewed",
+        "needs_review",
+        "approved",
+        "rejected"
+      ],
+      "title": "ReviewerState",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "description": "Where a fact came from: a page/box on a drawing or a B-Rep entity.",
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "x0, y0, x1, y1 in PDF points of the source page",
+          "title": "Bbox"
+        },
+        "document_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Document Hash",
+          "type": "string"
+        },
+        "entity_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "B-Rep face/edge id, DXF handle\u2026",
+          "title": "Entity Ref"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        }
+      },
+      "required": [
+        "document_hash"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "Unit": {
+      "enum": [
+        "mm",
+        "um",
+        "in",
+        "deg"
+      ],
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/anhtt251085/manufac_ai/schemas/mir-v0.2.0.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Top-level envelope exported as the MIR JSON Schema.",
+  "properties": {
+    "capabilities": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "features": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Feature"
+      },
+      "title": "Features",
+      "type": "array"
+    },
+    "mir_version": {
+      "default": "0.2.0",
+      "enum": [
+        "0.1.0",
+        "0.2.0"
+      ],
+      "title": "Mir Version",
+      "type": "string"
+    },
+    "outcomes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Outcome"
+      },
+      "title": "Outcomes",
+      "type": "array"
+    },
+    "part": {
+      "$ref": "#/$defs/PartRevision"
+    },
+    "plans": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CandidatePlan"
+      },
+      "title": "Plans",
+      "type": "array"
+    },
+    "requirements": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Requirement"
+      },
+      "title": "Requirements",
+      "type": "array"
+    },
+    "reviews": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Review"
+      },
+      "title": "Reviews",
+      "type": "array"
+    }
+  },
+  "required": [
+    "part"
+  ],
+  "title": "MIRDocument",
+  "type": "object"
+}

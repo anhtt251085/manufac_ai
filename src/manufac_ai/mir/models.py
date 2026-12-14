@@ -1,4 +1,7 @@
-"""Manufacturing Intermediate Representation (MIR) v0.1.
+"""Manufacturing Intermediate Representation (MIR) v0.2.
+
+v0.2 adds (backward-compatible) ``Capability.parameters``, ``Outcome.values``,
+``Outcome.observations`` and ``Outcome.failure_mode``.
 
 Vendor- and process-independent contracts from Technical Spec v0.2 §04.
 
@@ -31,7 +34,7 @@ from pydantic import (
 
 from manufac_ai.units import Unit, UnitDimension, dimension_of
 
-MIR_VERSION = "0.1.0"
+MIR_VERSION = "0.2.0"
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128,
@@ -127,7 +130,7 @@ class SourceRef(_MIRModel):
 
 # ---------------------------------------------------------------------- entities
 class PartRevision(_MIRModel):
-    mir_version: Literal["0.1.0"] = MIR_VERSION
+    mir_version: Literal["0.1.0", "0.2.0"] = MIR_VERSION
     tenant_id: Identifier
     job_id: Identifier
     part_id: Identifier
@@ -242,6 +245,9 @@ class Capability(_MIRModel):
     work_envelope_mm: tuple[DecimalStr, DecimalStr, DecimalStr] | None = None
     permitted_bounds: dict[str, tuple[DecimalStr, DecimalStr]] = Field(
         default_factory=dict, description="Parameter name -> (min, max) approved range")
+    parameters: dict[str, DecimalStr] = Field(
+        default_factory=dict,
+        description="Approved fixed values, e.g. kerf_mm, min_wall_mm, machine_rate_per_h")
     source: str = Field(min_length=1, description="Who/what established this capability")
     approved_by: str | None = None
     approved_at: datetime | None = None
@@ -315,6 +321,12 @@ class Outcome(_MIRModel):
     scrap: bool | None = None
     rework: bool | None = None
     deviations: tuple[str, ...] = ()
+    values: dict[str, DecimalStr] = Field(
+        default_factory=dict, description="Numeric observations, e.g. mass_g, print_time_min")
+    observations: dict[str, str] = Field(
+        default_factory=dict, description="Protocol log fields, e.g. filament_lot, ambient_c")
+    failure_mode: str | None = Field(default=None, max_length=64,
+                                     description="Failure taxonomy code; failed runs are kept")
     learning_permitted: bool = Field(
         default=False, description="Opt-in only: data owner must permit use for training")
 
@@ -342,7 +354,7 @@ class Review(_MIRModel):
 class MIRDocument(_MIRModel):
     """Top-level envelope exported as the MIR JSON Schema."""
 
-    mir_version: Literal["0.1.0"] = MIR_VERSION
+    mir_version: Literal["0.1.0", "0.2.0"] = MIR_VERSION
     part: PartRevision
     requirements: tuple[Requirement, ...] = ()
     features: tuple[Feature, ...] = ()

@@ -194,3 +194,51 @@ def to_ballooned_pdf(bundle: dict[str, Any], original: bytes) -> bytes:
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def plan_pdf(export: dict[str, Any]) -> bytes:
+    """A printable, clearly advisory summary of an approved plan export."""
+    from xml.sax.saxutils import escape
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    st = getSampleStyleSheet()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, title=f"Plan {export.get('plan_id', '')}")
+    story: list[Any] = [
+        Paragraph(escape(f"Advisory plan {export.get('plan_id', '')}"), st["Title"]),
+        Paragraph("ADVISORY ONLY. Not machine instructions. A qualified person must verify "
+                  "before production.", st["Heading4"]),
+    ]
+
+    def flat(prefix: str, v: Any, out: list[list[str]]) -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                flat(f"{prefix}.{k}" if prefix else str(k), x, out)
+        elif isinstance(v, list) and v and isinstance(v[0], dict):
+            for i, x in enumerate(v[:200]):
+                flat(f"{prefix}[{i}]", x, out)
+        else:
+            s = ", ".join(map(str, v)) if isinstance(v, list) else str(v)
+            out.append([prefix, s[:300]])
+
+    body: list[list[str]] = []
+    for k, v in export.items():
+        if k not in ("reviews",):
+            flat(k, v, body)
+    cell = st["BodyText"]
+    data = [[Paragraph(escape(a), cell), Paragraph(escape(b), cell)] for a, b in body[:1500]]
+    t = Table([["field", "value"], *data], colWidths=[180, 330], repeatRows=1)
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                           ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#DDE5F0")),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    story += [Spacer(1, 8), t, Spacer(1, 12), Paragraph("Reviews", st["Heading3"])]
+    for r in export.get("reviews", []):
+        story.append(Paragraph(escape(f"{r.get('signed_at', '')} {r.get('reviewer_id', '')} "
+                                      f"({r.get('reviewer_role', '')}): {r.get('decision', '')}"
+                                      f" — {r.get('reason', '')}"), cell))
+    doc.build(story)
+    return buf.getvalue()

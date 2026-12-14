@@ -175,9 +175,17 @@ def analyze_step_file(data: bytes, unit_choice: str | None = None,
         n = tuple(c / nn for c in n)
         fp = GProp_GProps()
         BRepGProp.SurfaceProperties_s(face, fp)
+        fb = Bnd_Box()
+        try:
+            BRepBndLib.AddOptimal_s(face, fb, False, False)
+        except AttributeError:  # pragma: no cover
+            BRepBndLib.Add_s(face, fb)
+        fmin, fmax = fb.CornerMin(), fb.CornerMax()
         rec: dict[str, Any] = {"id": f"F{i}", "type": st, "area_mm2": round(fp.Mass(), 4),
                                "normal": [round(c, 6) for c in n],
-                               "point": [round(pnt.X(), 4), round(pnt.Y(), 4), round(pnt.Z(), 4)]}
+                               "point": [round(pnt.X(), 4), round(pnt.Y(), 4), round(pnt.Z(), 4)],
+                               "bbox": [round(fmin.X(), 4), round(fmin.Y(), 4), round(fmin.Z(), 4),
+                                        round(fmax.X(), 4), round(fmax.Y(), 4), round(fmax.Z(), 4)]}
         if st == "cylinder":
             cyl = ad.Cylinder()
             ax = cyl.Axis()
@@ -191,7 +199,7 @@ def analyze_step_file(data: bytes, unit_choice: str | None = None,
                        axis=[round(c, 6) for c in dd],
                        axis_point=[round(loc.X(), 4), round(loc.Y(), 4), round(loc.Z(), 4)],
                        concave=sum(radial[k] * n[k] for k in range(3)) < 0,
-                       v_range=[ad.FirstVParameter(), ad.LastVParameter()])
+                       u_span=round(ad.LastUParameter() - ad.FirstUParameter(), 6))
         if face.Orientation() == TopAbs_REVERSED:
             rec["reversed"] = True
         faces.append(rec)
@@ -232,8 +240,6 @@ def analyze_step_file(data: bytes, unit_choice: str | None = None,
     counts: dict[str, int] = defaultdict(int)
     for fr in faces:
         counts[fr["type"]] += 1
-    for fr in faces:
-        fr.pop("v_range", None)
     return {
         "kind": "step", "unit": unit, "unit_source": unit_source, "unit_to_mm": to_mm,
         "valid": bool(BRepCheck_Analyzer(shape).IsValid()),
@@ -275,11 +281,24 @@ def _features(faces: list[dict[str, Any]], nb: dict[int, set[int]]) -> list[dict
                         or abs(abs(sum(a * b for a, b in zip(faces[j - 1]["normal"], ax,
                                                              strict=True))) - 1) < 1e-6)
                    and faces[j - 1]["area_mm2"] <= math.pi * f0["radius_mm"] ** 2 * 1.05]
-        kind = "hole" if f0["concave"] else "boss"
-        feat = {"id": f"H{n}" if kind == "hole" else f"B{n}", "type": kind,
+        full = sum(f["u_span"] for _, f in g) >= 2 * math.pi - 1e-3
+        if full:
+            kind = "hole" if f0["concave"] else "boss"
+        else:
+            kind = "internal_fillet" if f0["concave"] else "fillet"
+        lo = min(sum(faces[i - 1]["bbox"][k] * ax[k] if ax[k] > 0 else
+                     faces[i - 1]["bbox"][k + 3] * ax[k] for k in range(3)) for i in ids)
+        hi = max(sum(faces[i - 1]["bbox"][k + 3] * ax[k] if ax[k] > 0 else
+                     faces[i - 1]["bbox"][k] * ax[k] for k in range(3)) for i in ids)
+        prefix = {"hole": "H", "boss": "B", "internal_fillet": "IF", "fillet": "R"}[kind]
+        feat = {"id": f"{prefix}{n}", "type": kind,
                 "diameter_mm": round(2 * f0["radius_mm"], 4), "axis": ax,
                 "axis_point": f0["axis_point"], "faces": [f"F{i}" for i in sorted(ids)],
-                "uncertainty": 0.2}
+                "length_mm": round(hi - lo, 4), "uncertainty": 0.2}
+        if kind in ("internal_fillet", "fillet"):
+            feat["radius_mm"] = round(f0["radius_mm"], 4)
+            out.append(feat)
+            continue
         if kind == "hole":
             # access direction = unit vector from the part toward the tool (tool axis).
             feat["through"] = not bottoms
