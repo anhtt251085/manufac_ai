@@ -184,11 +184,13 @@
             "minItems": 2,
             "prefixItems": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "description": "Decimal number as a string; written precision is significant",
+                "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
                 "type": "string"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "description": "Decimal number as a string; written precision is significant",
+                "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
                 "type": "string"
               }
             ],
@@ -238,15 +240,18 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "description": "Decimal number as a string; written precision is significant",
+                  "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
                   "type": "string"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "description": "Decimal number as a string; written precision is significant",
+                  "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
                   "type": "string"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "description": "Decimal number as a string; written precision is significant",
+                  "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
                   "type": "string"
                 }
               ],
@@ -296,7 +301,8 @@
         },
         "dimensions": {
           "additionalProperties": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "description": "Decimal number as a string; written precision is significant",
+            "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
             "type": "string"
           },
           "title": "Dimensions",
@@ -403,7 +409,8 @@
         "uncertainty": {
           "anyOf": [
             {
-              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
               "type": "string"
             },
             {
@@ -417,7 +424,8 @@
           "$ref": "#/$defs/Unit"
         },
         "value": {
-          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "description": "Decimal number as a string; written precision is significant",
+          "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
           "title": "Value",
           "type": "string"
         }
@@ -730,12 +738,14 @@
       "additionalProperties": false,
       "properties": {
         "high": {
-          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "description": "Decimal number as a string; written precision is significant",
+          "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
           "title": "High",
           "type": "string"
         },
         "low": {
-          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "description": "Decimal number as a string; written precision is significant",
+          "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
           "title": "Low",
           "type": "string"
         },
@@ -790,7 +800,8 @@
         "lower": {
           "anyOf": [
             {
-              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
               "type": "string"
             },
             {
@@ -804,7 +815,8 @@
         "nominal": {
           "anyOf": [
             {
-              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
               "type": "string"
             },
             {
@@ -847,7 +859,8 @@
         "upper": {
           "anyOf": [
             {
-              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "description": "Decimal number as a string; written precision is significant",
+              "pattern": "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$",
               "type": "string"
             },
             {

@@ -19,7 +19,15 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AnyUrl, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AnyUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    WithJsonSchema,
+    model_validator,
+)
 
 from manufac_ai.units import Unit, UnitDimension, dimension_of
 
@@ -28,6 +36,17 @@ MIR_VERSION = "0.1.0"
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128,
                                               pattern=r"^[A-Za-z0-9._:\-]+$")]
+
+
+# Decimals are exchanged as JSON strings so written precision survives ("10.10" stays
+# "10.10"). The schema is declared here, not left to pydantic, so the committed
+# schema does not change between pydantic releases.
+DECIMAL_JSON_SCHEMA = {
+    "type": "string",
+    "pattern": r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$",
+    "description": "Decimal number as a string; written precision is significant",
+}
+DecimalStr = Annotated[Decimal, WithJsonSchema(DECIMAL_JSON_SCHEMA, mode="serialization")]
 
 
 class _MIRModel(BaseModel):
@@ -133,9 +152,11 @@ class Requirement(_MIRModel):
     id: Identifier
     type: RequirementType
     original_text: str = Field(min_length=1, description="Verbatim source text, never normalised")
-    nominal: Decimal | None = None
-    lower: Decimal | None = Field(default=None, description="Lower limit (absolute, not deviation)")
-    upper: Decimal | None = Field(default=None, description="Upper limit (absolute, not deviation)")
+    nominal: DecimalStr | None = None
+    lower: DecimalStr | None = Field(default=None,
+                                  description="Lower limit (absolute, not deviation)")
+    upper: DecimalStr | None = Field(default=None,
+                                  description="Upper limit (absolute, not deviation)")
     unit: Unit | None = None
     datum_refs: tuple[str, ...] = ()
     source: SourceRef
@@ -195,7 +216,7 @@ class Feature(_MIRModel):
     type: FeatureType
     face_refs: tuple[str, ...] = ()
     edge_refs: tuple[str, ...] = ()
-    dimensions: dict[str, Decimal] = Field(default_factory=dict)
+    dimensions: dict[str, DecimalStr] = Field(default_factory=dict)
     unit: Unit | None = None
     accessible_directions: tuple[tuple[float, float, float], ...] = ()
     uncertainty: float = Field(default=1.0, ge=0.0, le=1.0,
@@ -215,8 +236,8 @@ class Capability(_MIRModel):
     process: Identifier = Field(description="Adapter process key, e.g. 'fff', 'laser2d', 'cnc3'")
     material_grade: str | None = None
     profile_version: str | None = None
-    work_envelope_mm: tuple[Decimal, Decimal, Decimal] | None = None
-    permitted_bounds: dict[str, tuple[Decimal, Decimal]] = Field(
+    work_envelope_mm: tuple[DecimalStr, DecimalStr, DecimalStr] | None = None
+    permitted_bounds: dict[str, tuple[DecimalStr, DecimalStr]] = Field(
         default_factory=dict, description="Parameter name -> (min, max) approved range")
     source: str = Field(min_length=1, description="Who/what established this capability")
     approved_by: str | None = None
@@ -244,8 +265,8 @@ class Operation(_MIRModel):
 
 
 class Range(_MIRModel):
-    low: Decimal
-    high: Decimal
+    low: DecimalStr
+    high: DecimalStr
     unit: str
 
     @model_validator(mode="after")
@@ -271,10 +292,10 @@ class CandidatePlan(_MIRModel):
 
 class Measurement(_MIRModel):
     characteristic_id: Identifier
-    value: Decimal
+    value: DecimalStr
     unit: Unit
     instrument_id: str | None = None
-    uncertainty: Decimal | None = Field(default=None, ge=0)
+    uncertainty: DecimalStr | None = Field(default=None, ge=0)
     reading_index: int = Field(default=1, ge=1)
 
 
